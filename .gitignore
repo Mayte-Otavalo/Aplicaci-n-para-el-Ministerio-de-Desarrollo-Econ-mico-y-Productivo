@@ -1,0 +1,28 @@
+# Archivos de audio/video (excluidos por privacidad)
+*.mp4
+*.m4a
+*.ogg
+*.mp3
+*.wav
+WhatsApp Audio*
+
+# Archivos temporales de Microsoft Office
+~$*.docx
+~$*.xlsx
+~$*.pptx
+*.tmp
+
+# Archivos del sistema operativo
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Futuros artefactos de desarrollo web
+node_modules/
+.env
+.env.local
+.env.*.local
+dist/
+build/
+.next/
+coverage/
