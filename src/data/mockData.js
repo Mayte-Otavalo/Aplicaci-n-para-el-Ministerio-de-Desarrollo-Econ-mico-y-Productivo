@@ -5,6 +5,7 @@ export const INITIAL_ORGANIZATION = {
   nombre: 'Finca Villa Bonita',
   subtitulo: 'Productos Artesanales de Origen Local',
   entidadRespaldo: 'Ministerio de Desarrollo Económico y Productivo',
+  logoUrl: '',
   descripcion:
     'Elaboramos alimentos artesanales en lotes pequeños con ingredientes cultivados y cosechados de manera responsable en nuestra finca familiar.',
   historia:

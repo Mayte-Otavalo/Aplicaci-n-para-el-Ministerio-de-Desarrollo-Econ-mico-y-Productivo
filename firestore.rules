@@ -1,0 +1,105 @@
+rules_version = '2';
+
+// ==============================================================================
+// REGLAS DE SEGURIDAD DE CLOUD FIRESTORE — SEMANA 2 (PASO 2.2)
+// Proyecto: Finca Villa Bonita / Ministerio de Desarrollo Económico y Productivo
+// Arquitectura gratuita $0 USD (Firebase Plan Spark)
+// ==============================================================================
+// Separación de roles (REQ-06):
+//  - Compradores (público): pueden leer organizacion, categorias y productos,
+//    y crear pedidos nuevos SIN datos de pago.
+//  - Administradores (Firebase Auth): acceso completo de lectura/escritura.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null;
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() > 0 && val.size() <= maxLen;
+    }
+
+    function validPublicOrder(data) {
+      return data.keys().hasAll([
+          'codigoPedido',
+          'clienteNombre',
+          'clienteTelefono',
+          'modalidadEntrega',
+          'items',
+          'subtotalReferencial',
+          'estado',
+          'creadoEn'
+        ])
+        && isNonEmptyString(data.codigoPedido, 30)
+        && data.clienteNombre is string
+        && data.clienteNombre.size() >= 2
+        && data.clienteNombre.size() <= 120
+        && data.clienteTelefono is string
+        && data.clienteTelefono.size() >= 7
+        && data.clienteTelefono.size() <= 30
+        && data.modalidadEntrega in ['Retiro en finca', 'Entrega a coordinar']
+        && data.items is list
+        && data.items.size() >= 1
+        && data.items.size() <= 50
+        && data.subtotalReferencial is number
+        && data.subtotalReferencial >= 0
+        && data.estado == 'Nuevo'
+        // Restricción explícita Fase 1: no se almacenan datos de pago/tarjeta
+        && !data.keys().hasAny([
+          'tarjeta',
+          'cardNumber',
+          'cvv',
+          'pago',
+          'paymentIntent'
+        ]);
+    }
+
+    // 1. Perfil e historia de la organización (documento único: organizacion/principal)
+    match /organizacion/{docId} {
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && isNonEmptyString(request.resource.data.nombre, 120)
+        && request.resource.data.historia is string
+        && request.resource.data.historia.size() <= 5000;
+      allow delete: if false;
+    }
+
+    // 2. Categorías del catálogo
+    match /categorias/{categoryId} {
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && isNonEmptyString(request.resource.data.nombre, 80)
+        && request.resource.data.orden is int
+        && request.resource.data.orden >= 1
+        && request.resource.data.activa is bool;
+      allow delete: if isAdmin();
+    }
+
+    // 3. Productos artesanales
+    match /productos/{productId} {
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && isNonEmptyString(request.resource.data.nombre, 140)
+        && isNonEmptyString(request.resource.data.categoriaId, 80)
+        && request.resource.data.precio is number
+        && request.resource.data.precio >= 0
+        && request.resource.data.disponible is bool;
+      allow delete: if isAdmin();
+    }
+
+    // 4. Pedidos sin pago en línea
+    match /pedidos/{orderId} {
+      allow create: if validPublicOrder(request.resource.data);
+      allow read, delete: if isAdmin();
+      allow update: if isAdmin()
+        && request.resource.data.estado in ['Nuevo', 'En revisión', 'Atendido'];
+    }
+
+    // Bloqueo por defecto para cualquier otra colección no autorizada
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

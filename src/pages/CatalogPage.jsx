@@ -28,6 +28,7 @@ export function CatalogPage() {
     organization,
     categories,
     products,
+    dataLoading,
     cart,
     cartCount,
     cartSubtotal,
@@ -221,7 +222,23 @@ export function CatalogPage() {
           </p>
         </div>
 
-        {filteredProducts.length === 0 ? (
+        {dataLoading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {[1, 2, 3].map((n) => (
+              <div
+                key={n}
+                className="rounded-3xl bg-white border border-sand overflow-hidden animate-pulse"
+              >
+                <div className="aspect-square bg-parchment" />
+                <div className="p-5 space-y-3">
+                  <div className="h-4 w-28 bg-parchment rounded-full" />
+                  <div className="h-6 w-3/4 bg-parchment rounded-xl" />
+                  <div className="h-4 w-full bg-parchment rounded-lg" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : filteredProducts.length === 0 ? (
           <div className="rounded-3xl bg-white border border-sand p-10 text-center space-y-3">
             <p className="font-display font-bold text-xl text-cacao">
               No encontramos productos con ese filtro

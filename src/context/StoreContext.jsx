@@ -1,10 +1,32 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import {
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signOut,
+} from 'firebase/auth';
+import {
   INITIAL_CATEGORIES,
   INITIAL_ORDERS,
   INITIAL_ORGANIZATION,
   INITIAL_PRODUCTS,
 } from '../data/mockData';
+import { auth, isFirebaseConfigured } from '../services/firebase';
+import {
+  createCategoryDoc,
+  createOrderDoc,
+  createProductDoc,
+  deleteCategoryDoc,
+  reorderCategoriesBatch,
+  saveOrganizationProfile,
+  seedInitialFirestoreData,
+  subscribeCategories,
+  subscribeOrders,
+  subscribeOrganization,
+  subscribeProducts,
+  updateCategoryDoc,
+  updateOrderStatusDoc,
+  updateProductDoc,
+} from '../services/firestoreService';
 
 const StoreContext = createContext(null);
 
@@ -26,24 +48,188 @@ function readStorage(key, fallback) {
   }
 }
 
+function mapFirebaseAuthError(code) {
+  switch (code) {
+    case 'auth/invalid-credential':
+    case 'auth/user-not-found':
+    case 'auth/wrong-password':
+      return 'Correo o contraseña incorrectos. Verifica las credenciales registradas en Firebase Authentication.';
+    case 'auth/invalid-email':
+      return 'El formato del correo electrónico no es válido.';
+    case 'auth/user-disabled':
+      return 'Esta cuenta administrativa ha sido deshabilitada.';
+    case 'auth/too-many-requests':
+      return 'Demasiados intentos fallidos. Espera unos minutos e inténtalo de nuevo.';
+    case 'auth/network-request-failed':
+      return 'Sin conexión a internet. Verifica tu red para autenticarte con Firebase.';
+    default:
+      return 'No se pudo iniciar sesión. Revisa tu configuración de Firebase Authentication.';
+  }
+}
+
+function sortByOrder(list) {
+  return [...list].sort((a, b) => (Number(a.orden) || 0) - (Number(b.orden) || 0));
+}
+
 export function StoreProvider({ children }) {
+  const storageMode = isFirebaseConfigured ? 'firebase' : 'demo';
+
   const [organization, setOrganization] = useState(() =>
-    readStorage(STORAGE_KEYS.org, INITIAL_ORGANIZATION)
+    isFirebaseConfigured
+      ? INITIAL_ORGANIZATION
+      : readStorage(STORAGE_KEYS.org, INITIAL_ORGANIZATION)
+  );
+  const [organizationExistsInDb, setOrganizationExistsInDb] = useState(
+    !isFirebaseConfigured
   );
   const [categories, setCategories] = useState(() =>
-    readStorage(STORAGE_KEYS.categories, INITIAL_CATEGORIES)
+    sortByOrder(
+      isFirebaseConfigured
+        ? []
+        : readStorage(STORAGE_KEYS.categories, INITIAL_CATEGORIES)
+    )
   );
   const [products, setProducts] = useState(() =>
-    readStorage(STORAGE_KEYS.products, INITIAL_PRODUCTS)
+    isFirebaseConfigured
+      ? []
+      : readStorage(STORAGE_KEYS.products, INITIAL_PRODUCTS)
   );
   const [orders, setOrders] = useState(() =>
-    readStorage(STORAGE_KEYS.orders, INITIAL_ORDERS)
+    isFirebaseConfigured
+      ? []
+      : readStorage(STORAGE_KEYS.orders, INITIAL_ORDERS)
   );
   const [cart, setCart] = useState(() => readStorage(STORAGE_KEYS.cart, []));
-  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(() =>
-    readStorage(STORAGE_KEYS.adminSession, false)
-  );
 
+  const [adminUser, setAdminUser] = useState(() => {
+    if (isFirebaseConfigured) return null;
+    const saved = readStorage(STORAGE_KEYS.adminSession, false);
+    if (saved && typeof saved === 'object' && saved.email) return saved;
+    if (saved === true) {
+      return { email: 'admin@fincavillabonita.ec', uid: 'demo-admin' };
+    }
+    return null;
+  });
+  const [authLoading, setAuthLoading] = useState(isFirebaseConfigured);
+  const [dataLoading, setDataLoading] = useState(isFirebaseConfigured);
+  const [syncError, setSyncError] = useState('');
+
+  const isAdminAuthenticated = Boolean(adminUser);
+
+  // Suscripción a Firebase Authentication (Paso 2.3)
+  useEffect(() => {
+    if (!isFirebaseConfigured || !auth) {
+      setAuthLoading(false);
+      return;
+    }
+
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      if (user) {
+        setAdminUser({
+          uid: user.uid,
+          email: user.email || 'admin@fincavillabonita.ec',
+        });
+      } else {
+        setAdminUser(null);
+      }
+      setAuthLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  // Suscripciones públicas en tiempo real a Cloud Firestore (organizacion, categorias, productos)
+  useEffect(() => {
+    if (!isFirebaseConfigured) {
+      setDataLoading(false);
+      return;
+    }
+
+    let orgReady = false;
+    let catsReady = false;
+    let prodsReady = false;
+    const checkLoaded = () => {
+      if (orgReady && catsReady && prodsReady) {
+        setDataLoading(false);
+      }
+    };
+
+    const handleError = (err) => {
+      console.error('Error de sincronización Firestore:', err);
+      setSyncError(
+        err?.code === 'permission-denied'
+          ? 'Permiso denegado en Cloud Firestore. Verifica que las reglas de firestore.rules estén publicadas.'
+          : 'No se pudo sincronizar con Cloud Firestore. Verifica tu conexión.'
+      );
+      setDataLoading(false);
+    };
+
+    const unsubOrg = subscribeOrganization((docData) => {
+      orgReady = true;
+      setSyncError('');
+      if (docData) {
+        setOrganizationExistsInDb(true);
+        setOrganization({
+          ...INITIAL_ORGANIZATION,
+          ...docData,
+          pilares:
+            Array.isArray(docData.pilares) && docData.pilares.length > 0
+              ? docData.pilares
+              : INITIAL_ORGANIZATION.pilares,
+        });
+      } else {
+        setOrganizationExistsInDb(false);
+        setOrganization(INITIAL_ORGANIZATION);
+      }
+      checkLoaded();
+    }, handleError);
+
+    const unsubCats = subscribeCategories((items) => {
+      catsReady = true;
+      setSyncError('');
+      setCategories(sortByOrder(items));
+      checkLoaded();
+    }, handleError);
+
+    const unsubProds = subscribeProducts((items) => {
+      prodsReady = true;
+      setSyncError('');
+      setProducts(items);
+      checkLoaded();
+    }, handleError);
+
+    return () => {
+      unsubOrg();
+      unsubCats();
+      unsubProds();
+    };
+  }, []);
+
+  // Suscripción privada a pedidos (solo administradores autenticados por REQ-06)
+  useEffect(() => {
+    if (!isFirebaseConfigured) return;
+
+    if (!isAdminAuthenticated) {
+      setOrders([]);
+      return;
+    }
+
+    const unsubOrders = subscribeOrders(
+      (items) => {
+        setOrders(items);
+      },
+      (err) => {
+        console.error('Error al leer pedidos en Firestore:', err);
+        setSyncError(
+          'No se pudieron cargar los pedidos. Revisa los permisos de la colección pedidos en firestore.rules.'
+        );
+      }
+    );
+
+    return () => unsubOrders();
+  }, [isAdminAuthenticated]);
+
+  // Persistencia del carrito siempre en localStorage
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEYS.cart, JSON.stringify(cart));
@@ -52,39 +238,43 @@ export function StoreProvider({ children }) {
     }
   }, [cart]);
 
+  // Persistencia local solo en modo demo (sin Firebase .env)
   useEffect(() => {
+    if (isFirebaseConfigured) return;
     try {
       localStorage.setItem(STORAGE_KEYS.orders, JSON.stringify(orders));
     } catch {}
   }, [orders]);
 
   useEffect(() => {
+    if (isFirebaseConfigured) return;
     try {
       localStorage.setItem(STORAGE_KEYS.products, JSON.stringify(products));
     } catch {}
   }, [products]);
 
   useEffect(() => {
+    if (isFirebaseConfigured) return;
     try {
       localStorage.setItem(STORAGE_KEYS.categories, JSON.stringify(categories));
     } catch {}
   }, [categories]);
 
   useEffect(() => {
+    if (isFirebaseConfigured) return;
     try {
       localStorage.setItem(STORAGE_KEYS.org, JSON.stringify(organization));
     } catch {}
   }, [organization]);
 
   useEffect(() => {
+    if (isFirebaseConfigured) return;
     try {
-      localStorage.setItem(
-        STORAGE_KEYS.adminSession,
-        JSON.stringify(isAdminAuthenticated)
-      );
+      localStorage.setItem(STORAGE_KEYS.adminSession, JSON.stringify(adminUser));
     } catch {}
-  }, [isAdminAuthenticated]);
+  }, [adminUser]);
 
+  // Carrito de compras
   const addToCart = (product, quantity = 1) => {
     if (!product?.disponible) return;
     setCart((prev) => {
@@ -138,13 +328,13 @@ export function StoreProvider({ children }) {
     [cart]
   );
 
-  const submitOrder = ({
+  // Pedidos
+  const submitOrder = async ({
     clienteNombre,
     clienteTelefono,
     modalidadEntrega,
     direccionONota,
   }) => {
-    const codeNum = 1004 + orders.length;
     const now = new Date();
     const formattedDate = `${now.getFullYear()}-${String(
       now.getMonth() + 1
@@ -152,9 +342,9 @@ export function StoreProvider({ children }) {
       now.getHours()
     ).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
-    const newOrder = {
-      id: `ord-${Date.now()}`,
-      codigoPedido: `FVB-${codeNum}`,
+    const shortCode = String(Date.now()).slice(-4);
+    const basePayload = {
+      codigoPedido: `FVB-${shortCode}`,
       clienteNombre: clienteNombre.trim(),
       clienteTelefono: clienteTelefono.trim(),
       modalidadEntrega,
@@ -162,7 +352,7 @@ export function StoreProvider({ children }) {
       items: cart.map((item) => ({
         productoId: item.productoId,
         nombre: item.nombre,
-        precio: item.precio,
+        precio: Number(item.precio) || 0,
         cantidad: item.cantidad,
       })),
       subtotalReferencial: Number(cartSubtotal.toFixed(2)),
@@ -170,18 +360,39 @@ export function StoreProvider({ children }) {
       creadoEn: formattedDate,
     };
 
+    if (isFirebaseConfigured) {
+      const created = await createOrderDoc(basePayload);
+      clearCart();
+      return created;
+    }
+
+    const newOrder = {
+      id: `ord-${Date.now()}`,
+      ...basePayload,
+    };
     setOrders((prev) => [newOrder, ...prev]);
     clearCart();
     return newOrder;
   };
 
-  const updateOrderStatus = (orderId, estado) => {
+  const updateOrderStatus = async (orderId, estado) => {
+    if (isFirebaseConfigured) {
+      await updateOrderStatusDoc(orderId, estado);
+      return;
+    }
     setOrders((prev) =>
       prev.map((order) => (order.id === orderId ? { ...order, estado } : order))
     );
   };
 
-  const toggleProductAvailability = (productId) => {
+  // Productos
+  const toggleProductAvailability = async (productId) => {
+    const current = products.find((p) => p.id === productId);
+    if (!current) return;
+    if (isFirebaseConfigured) {
+      await updateProductDoc(productId, { disponible: !current.disponible });
+      return;
+    }
     setProducts((prev) =>
       prev.map((prod) =>
         prod.id === productId ? { ...prod, disponible: !prod.disponible } : prod
@@ -189,9 +400,8 @@ export function StoreProvider({ children }) {
     );
   };
 
-  const addDemoProduct = (payload) => {
-    const newProduct = {
-      id: `prod-${Date.now()}`,
+  const addDemoProduct = async (payload) => {
+    const clean = {
       nombre: payload.nombre.trim(),
       categoriaId: payload.categoriaId,
       precio: Number(payload.precio) || 0,
@@ -206,46 +416,250 @@ export function StoreProvider({ children }) {
       destacado: false,
       etiquetaArtesanal: payload.etiquetaArtesanal?.trim() || 'Hecho a mano',
     };
+
+    if (isFirebaseConfigured) {
+      await createProductDoc(clean);
+      return;
+    }
+
+    const newProduct = {
+      id: `prod-${Date.now()}`,
+      ...clean,
+    };
     setProducts((prev) => [newProduct, ...prev]);
   };
 
-  const addDemoCategory = (nombre, descripcionCorta) => {
+  // CRUD completo de Categorías (Paso 2.5)
+  const createCategory = async ({
+    nombre,
+    descripcionCorta = '',
+    orden,
+    activa = true,
+  }) => {
+    const trimmedName = nombre.trim();
+    if (!trimmedName) {
+      throw new Error('Ingresa un nombre para la categoría.');
+    }
+    const duplicated = categories.some(
+      (c) => c.nombre.trim().toLowerCase() === trimmedName.toLowerCase()
+    );
+    if (duplicated) {
+      throw new Error(`Ya existe una categoría llamada "${trimmedName}".`);
+    }
+
+    const maxOrder = categories.reduce(
+      (max, c) => Math.max(max, Number(c.orden) || 0),
+      0
+    );
+    const parsedOrder =
+      orden !== undefined && orden !== ''
+        ? Math.max(1, Math.round(Number(orden) || 1))
+        : maxOrder + 1;
+
+    if (isFirebaseConfigured) {
+      return await createCategoryDoc({
+        nombre: trimmedName,
+        descripcionCorta,
+        orden: parsedOrder,
+        activa,
+      });
+    }
+
     const newCat = {
       id: `cat-${Date.now()}`,
-      nombre: nombre.trim(),
-      orden: categories.length + 1,
-      activa: true,
-      descripcionCorta: descripcionCorta?.trim() || 'Selección artesanal',
+      nombre: trimmedName,
+      orden: parsedOrder,
+      activa: Boolean(activa),
+      descripcionCorta: descripcionCorta.trim() || 'Selección artesanal',
     };
-    setCategories((prev) => [...prev, newCat]);
+    setCategories((prev) => sortByOrder([...prev, newCat]));
+    return newCat;
   };
 
-  const toggleCategoryActive = (catId) => {
+  const updateCategory = async (categoryId, updates) => {
+    const current = categories.find((c) => c.id === categoryId);
+    if (!current) return;
+
+    const cleanUpdates = { ...updates };
+    if (cleanUpdates.nombre !== undefined) {
+      const trimmedName = cleanUpdates.nombre.trim();
+      if (!trimmedName) {
+        throw new Error('El nombre de la categoría no puede quedar vacío.');
+      }
+      const duplicated = categories.some(
+        (c) =>
+          c.id !== categoryId &&
+          c.nombre.trim().toLowerCase() === trimmedName.toLowerCase()
+      );
+      if (duplicated) {
+        throw new Error(`Ya existe otra categoría llamada "${trimmedName}".`);
+      }
+      cleanUpdates.nombre = trimmedName;
+    }
+
+    if (cleanUpdates.orden !== undefined) {
+      cleanUpdates.orden = Math.max(1, Math.round(Number(cleanUpdates.orden) || 1));
+    }
+
+    if (cleanUpdates.descripcionCorta !== undefined) {
+      cleanUpdates.descripcionCorta =
+        cleanUpdates.descripcionCorta.trim() || 'Selección artesanal';
+    }
+
+    if (isFirebaseConfigured) {
+      await updateCategoryDoc(categoryId, cleanUpdates);
+      return;
+    }
+
     setCategories((prev) =>
-      prev.map((cat) => (cat.id === catId ? { ...cat, activa: !cat.activa } : cat))
+      sortByOrder(
+        prev.map((cat) =>
+          cat.id === categoryId ? { ...cat, ...cleanUpdates } : cat
+        )
+      )
     );
   };
 
-  const updateOrganization = (updates) => {
-    setOrganization((prev) => ({
-      ...prev,
-      ...updates,
-      actualizadoEn: new Date().toISOString().slice(0, 10),
+  const toggleCategoryActive = async (catId) => {
+    const current = categories.find((c) => c.id === catId);
+    if (!current) return;
+    await updateCategory(catId, { activa: !current.activa });
+  };
+
+  const moveCategoryOrder = async (catId, direction) => {
+    const sorted = sortByOrder(categories);
+    const index = sorted.findIndex((c) => c.id === catId);
+    if (index === -1) return;
+
+    const targetIndex = direction === 'up' ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= sorted.length) return;
+
+    const swapped = [...sorted];
+    const temp = swapped[index];
+    swapped[index] = swapped[targetIndex];
+    swapped[targetIndex] = temp;
+
+    const normalized = swapped.map((cat, idx) => ({
+      ...cat,
+      orden: idx + 1,
     }));
+
+    if (isFirebaseConfigured) {
+      await reorderCategoriesBatch(normalized);
+      return;
+    }
+
+    setCategories(normalized);
+  };
+
+  const deleteCategory = async (catId) => {
+    const linkedProducts = products.filter((p) => p.categoriaId === catId);
+    if (linkedProducts.length > 0) {
+      throw new Error(
+        `Esta categoría tiene ${linkedProducts.length} producto(s) asociado(s). Reasigna esos productos o simplemente ocúltala.`
+      );
+    }
+
+    if (isFirebaseConfigured) {
+      await deleteCategoryDoc(catId);
+      return;
+    }
+
+    setCategories((prev) =>
+      sortByOrder(prev.filter((cat) => cat.id !== catId)).map((cat, idx) => ({
+        ...cat,
+        orden: idx + 1,
+      }))
+    );
+  };
+
+  // Alias retrocompatible
+  const addDemoCategory = (nombre, descripcionCorta) =>
+    createCategory({ nombre, descripcionCorta });
+
+  // Perfil e Historia de la Organización (Paso 2.4)
+  const updateOrganization = async (updates) => {
+    const trimmedName = (updates.nombre ?? organization.nombre).trim();
+    if (!trimmedName) {
+      throw new Error('El nombre de la organización es obligatorio.');
+    }
+
+    const nextOrg = {
+      ...organization,
+      ...updates,
+      nombre: trimmedName,
+      actualizadoEn: new Date().toISOString().slice(0, 10),
+    };
+
+    if (isFirebaseConfigured) {
+      await saveOrganizationProfile(nextOrg);
+      return;
+    }
+
+    setOrganization(nextOrg);
+  };
+
+  // Inicializar datos base en Firestore (solo cuando está vacío)
+  const seedFirestoreDemoData = async () => {
+    if (!isFirebaseConfigured) {
+      resetDemoData();
+      return;
+    }
+    await seedInitialFirestoreData({
+      organization: INITIAL_ORGANIZATION,
+      categories: INITIAL_CATEGORIES,
+      products: INITIAL_PRODUCTS,
+    });
   };
 
   const resetDemoData = () => {
+    if (isFirebaseConfigured) return;
     setOrganization(INITIAL_ORGANIZATION);
-    setCategories(INITIAL_CATEGORIES);
+    setCategories(sortByOrder(INITIAL_CATEGORIES));
     setProducts(INITIAL_PRODUCTS);
     setOrders(INITIAL_ORDERS);
     setCart([]);
   };
 
-  const loginAdmin = () => setIsAdminAuthenticated(true);
-  const logoutAdmin = () => setIsAdminAuthenticated(false);
+  // Autenticación Administrador (Paso 2.3)
+  const loginAdmin = async (email = '', password = '') => {
+    if (isFirebaseConfigured && auth) {
+      try {
+        const credential = await signInWithEmailAndPassword(
+          auth,
+          email.trim(),
+          password
+        );
+        return credential.user;
+      } catch (err) {
+        throw new Error(mapFirebaseAuthError(err?.code));
+      }
+    }
+
+    const demoUser = {
+      email: email.trim() || 'admin@fincavillabonita.ec',
+      uid: 'demo-admin',
+    };
+    setAdminUser(demoUser);
+    return demoUser;
+  };
+
+  const logoutAdmin = async () => {
+    if (isFirebaseConfigured && auth) {
+      await signOut(auth);
+      return;
+    }
+    setAdminUser(null);
+  };
 
   const value = {
+    storageMode,
+    isFirebaseConfigured,
+    organizationExistsInDb,
+    authLoading,
+    dataLoading,
+    syncError,
+    adminUser,
     organization,
     categories,
     products,
@@ -263,8 +677,13 @@ export function StoreProvider({ children }) {
     toggleProductAvailability,
     addDemoProduct,
     addDemoCategory,
+    createCategory,
+    updateCategory,
     toggleCategoryActive,
+    moveCategoryOrder,
+    deleteCategory,
     updateOrganization,
+    seedFirestoreDemoData,
     resetDemoData,
     loginAdmin,
     logoutAdmin,

@@ -31,6 +31,7 @@ export function CartDrawer({ open, onClose }) {
     direccionONota: '',
   });
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   if (!open) return null;
 
@@ -43,22 +44,32 @@ export function CartDrawer({ open, onClose }) {
     onClose();
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!form.clienteNombre.trim() || !form.clienteTelefono.trim()) {
       setError('Por favor ingresa tu nombre y número de teléfono o WhatsApp.');
       return;
     }
     setError('');
-    const order = submitOrder(form);
-    setConfirmedOrder(order);
-    setForm({
-      clienteNombre: '',
-      clienteTelefono: '',
-      modalidadEntrega: 'Retiro en finca',
-      direccionONota: '',
-    });
-    setStep('success');
+    setSubmitting(true);
+    try {
+      const order = await submitOrder(form);
+      setConfirmedOrder(order);
+      setForm({
+        clienteNombre: '',
+        clienteTelefono: '',
+        modalidadEntrega: 'Retiro en finca',
+        direccionONota: '',
+      });
+      setStep('success');
+    } catch (err) {
+      setError(
+        err?.message ||
+          'No pudimos registrar tu pedido en este momento. Inténtalo nuevamente.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const buildWhatsAppLink = (order) => {
@@ -393,9 +404,10 @@ export function CartDrawer({ open, onClose }) {
                 <button
                   type="submit"
                   form="order-confirm-form"
-                  className="flex-1 py-3.5 rounded-2xl bg-terracotta hover:bg-terracotta-dark text-white font-bold text-sm shadow-md cursor-pointer"
+                  disabled={submitting}
+                  className="flex-1 py-3.5 rounded-2xl bg-terracotta hover:bg-terracotta-dark disabled:opacity-60 text-white font-bold text-sm shadow-md cursor-pointer"
                 >
-                  Enviar pedido (sin pago)
+                  {submitting ? 'Enviando pedido...' : 'Enviar pedido (sin pago)'}
                 </button>
               </div>
             )}

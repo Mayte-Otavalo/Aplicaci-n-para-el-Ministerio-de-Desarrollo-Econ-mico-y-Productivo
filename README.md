@@ -14,7 +14,16 @@ Aplicación web responsive (*mobile-first*) de catálogo digital estilo autoserv
 | **Pagos dentro de la app** | **No incluidos** (exclusión explícita en la Fase 1) |
 | **Modalidad y dedicación** | 100% online / remota — 4 horas diarias en horario laboral, reuniones semanales |
 | **Hitos clave** | Validación de horas al **31 de enero** • Cierre aproximado al **28 de febrero de 2027** |
-| **Estado actual** | Avance Semana 1 — Prototipo funcional de catálogo, guía visual y panel administrador |
+| **Estado actual** | Avance Semana 2 — Firebase Auth, Cloud Firestore, Reglas de Seguridad, Perfil/Historia y CRUD de Categorías |
+
+## Avance Semana 2 (Completado)
+
+- **Firebase Authentication y Cloud Firestore (`Plan Spark $0`):** integración del SDK de Firebase (`src/services/firebase.js` y `src/services/firestoreService.js`) con sincronización en tiempo real (`onSnapshot`) y respaldo automático en modo demo local si aún no se completa `.env`.
+- **Reglas de Seguridad de Firestore (`firestore.rules`):** lectura pública de `organizacion`, `categorias` y `productos`; creación pública controlada de `pedidos` sin datos de pago; escritura administrativa exclusiva para usuarios autenticados (REQ-06).
+- **Acceso Privado (`/admin/login` y protección de rutas):** autenticación por correo/contraseña con mensajes de error claros en español, estado de verificación de sesión y cierre de sesión seguro.
+- **Módulo Perfil e Historia de la Organización (REQ-03):** edición completa de nombre, subtítulo, entidad de respaldo, logotipo con vista previa, historia institucional, contacto, WhatsApp, horarios y nota de pago/entrega fuera de la app.
+- **CRUD Completo de Categorías:** crear, listar, editar, ordenar numéricamente (incluye botones rápidos subir/bajar), activar/ocultar y eliminar con protección cuando existen productos asociados.
+- **Guía paso a paso:** [`docs/guia-semana-2-firebase.md`](docs/guia-semana-2-firebase.md) para activar Firebase Console y publicar `firestore.rules`.
 
 ## Avance Semana 1 (Completado)
 
@@ -49,7 +58,10 @@ Luego abre la URL local que muestre Vite (por ejemplo `http://localhost:5173/cat
 ├── src/                                                 # Código fuente React + Vite + Tailwind CSS
 ├── docs/
 │   ├── requerimientos-y-alcance.md                      # Resumen de requerimientos, módulos y cronograma
-│   └── costos-e-infraestructura.md                      # Análisis de costos y arquitectura gratuita ($0)
+│   ├── costos-e-infraestructura.md                      # Análisis de costos y arquitectura gratuita ($0)
+│   └── guia-semana-2-firebase.md                        # Guía paso a paso de Firebase Auth + Firestore ($0)
+├── firestore.rules                                      # Reglas de seguridad de Cloud Firestore (Paso 2.2)
+├── firestore.indexes.json                               # Índices de Cloud Firestore
 ├── Hoja_de_Ruta_Proyecto_Gratuita_Finca_Villa_Bonita.docx
 ├── Informe_Definicion_Proyecto_Finca_Villa_Bonita.docx  # Informe formal en Word (v1.0)
 ├── .env.example                                         # Plantilla de variables de entorno ($0 USD)
