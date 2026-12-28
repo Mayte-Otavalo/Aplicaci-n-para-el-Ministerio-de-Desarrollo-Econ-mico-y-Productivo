@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+@theme {
+  /* Paleta Artesanal — Finca Villa Bonita */
+  --color-linen: #FAF6F0;
+  --color-parchment: #F3ECE1;
+  --color-sand: #E6DACB;
+  --color-forest: #1E4635;
+  --color-forest-light: #2E644C;
+  --color-forest-soft: #E9F2EC;
+  --color-terracotta: #C2592B;
+  --color-terracotta-dark: #A3451D;
+  --color-terracotta-soft: #FCEEE6;
+  --color-honey: #D49424;
+  --color-honey-soft: #FDF5E3;
+  --color-cacao: #261C15;
+  --color-earth: #6B5B4E;
+
+  /* Tipografía editorial + usabilidad móvil */
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    background-color: var(--color-linen);
+    color: var(--color-cacao);
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+/* Barra horizontal táctil sin scrollbar visual intrusivo */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Textura sutil de papel artesanal */
+.artisan-grain {
+  background-image: radial-gradient(rgba(38, 28, 21, 0.045) 1px, transparent 0);
+  background-size: 18px 18px;
+}

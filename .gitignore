@@ -12,17 +12,24 @@ WhatsApp Audio*
 ~$*.pptx
 *.tmp
 
-# Archivos del sistema operativo
-Thumbs.db
-desktop.ini
-.DS_Store
-
-# Futuros artefactos de desarrollo web
+# Dependencias y compilación
 node_modules/
-.env
-.env.local
-.env.*.local
 dist/
+dist-ssr/
 build/
 .next/
 coverage/
+*.local
+
+# Variables de entorno reales (nunca subir a GitHub)
+.env
+.env.local
+.env.*.local
+
+# Editores y sistema operativo
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
