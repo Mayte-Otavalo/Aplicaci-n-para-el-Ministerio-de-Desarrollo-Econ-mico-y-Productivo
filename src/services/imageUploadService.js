@@ -47,9 +47,21 @@ function blobToDataUrl(blob) {
 }
 
 /**
- * Comprime una imagen en el navegador a <= 200 KB y máximo 1000 px.
+ * Inserta transformación automática f_auto,q_auto,w_1200,c_limit en URLs de Cloudinary
+ * para servir WebP/AVIF liviano en móviles (Paso 3.1).
  */
-async function compressImage(file, maxDimension = 1000) {
+export function optimizeCloudinaryUrl(url) {
+  if (!url || !url.includes('res.cloudinary.com') || !url.includes('/upload/')) {
+    return url;
+  }
+  if (url.includes('/upload/f_auto')) return url;
+  return url.replace('/upload/', '/upload/f_auto,q_auto,w_1200,c_limit/');
+}
+
+/**
+ * Comprime una imagen en el navegador a <= 200 KB y máximo 1200 px (Paso 3.2).
+ */
+async function compressImage(file, maxDimension = 1200, onProgress) {
   if (!ALLOWED_TYPES.includes(file.type)) {
     throw new Error('Formato no compatible. Usa una imagen JPG, PNG o WebP.');
   }
@@ -57,6 +69,7 @@ async function compressImage(file, maxDimension = 1000) {
     throw new Error('La imagen supera los 15 MB permitidos.');
   }
 
+  onProgress?.(15, 'Leyendo fotografía...');
   const img = await loadImageFromFile(file);
   let width = img.naturalWidth || img.width;
   let height = img.naturalHeight || img.height;
@@ -67,6 +80,7 @@ async function compressImage(file, maxDimension = 1000) {
     height = Math.max(1, Math.round(height * ratio));
   }
 
+  onProgress?.(40, 'Redimensionando y comprimiendo (< 200 KB)...');
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -75,7 +89,6 @@ async function compressImage(file, maxDimension = 1000) {
   ctx.fillRect(0, 0, width, height);
   ctx.drawImage(img, 0, 0, width, height);
 
-  // Intentar WebP primero y JPEG como respaldo si es necesario
   const outputMime = 'image/jpeg';
   let quality = 0.84;
   let blob = await canvasToBlob(canvas, outputMime, quality);
@@ -85,11 +98,10 @@ async function compressImage(file, maxDimension = 1000) {
     blob = await canvasToBlob(canvas, outputMime, quality);
   }
 
-  // Si aún supera 200 KB, reducir ligeramente dimensiones
   if (blob.size > TARGET_MAX_BYTES) {
     const scale = 0.75;
-    canvas.width = Math.max(300, Math.round(width * scale));
-    canvas.height = Math.max(300, Math.round(height * scale));
+    canvas.width = Math.max(320, Math.round(width * scale));
+    canvas.height = Math.max(320, Math.round(height * scale));
     const ctx2 = canvas.getContext('2d');
     ctx2.fillStyle = '#FFFFFF';
     ctx2.fillRect(0, 0, canvas.width, canvas.height);
@@ -97,47 +109,84 @@ async function compressImage(file, maxDimension = 1000) {
     blob = await canvasToBlob(canvas, outputMime, 0.72);
   }
 
+  onProgress?.(65, 'Imagen optimizada lista...');
   return blob;
 }
 
+function uploadBlobToCloudinary(blob, onProgress) {
+  return new Promise((resolve, reject) => {
+    const formData = new FormData();
+    formData.append('file', blob, 'producto-finca-villa-bonita.jpg');
+    formData.append('upload_preset', cloudinaryConfig.uploadPreset);
+    formData.append('folder', 'finca-villa-bonita/productos');
+
+    const xhr = new XMLHttpRequest();
+    xhr.open(
+      'POST',
+      `https://api.cloudinary.com/v1_1/${cloudinaryConfig.cloudName}/image/upload`
+    );
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) {
+        const ratio = event.loaded / event.total;
+        const pct = Math.min(98, Math.round(65 + ratio * 33));
+        onProgress?.(pct, 'Subiendo foto optimizada a Cloudinary...');
+      }
+    };
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          const data = JSON.parse(xhr.responseText);
+          resolve(optimizeCloudinaryUrl(data.secure_url));
+        } catch {
+          reject(new Error('Respuesta inválida de Cloudinary.'));
+        }
+      } else {
+        reject(
+          new Error(
+            'No se pudo subir la imagen a Cloudinary. Verifica tu Upload Preset sin firma en .env.'
+          )
+        );
+      }
+    };
+
+    xhr.onerror = () => {
+      reject(
+        new Error('Error de red al conectar con Cloudinary. Verifica tu conexión.')
+      );
+    };
+
+    xhr.send(formData);
+  });
+}
+
 /**
- * Optimiza y sube una foto de producto (Cloudinary si está configurado, o Data URL optimizada).
+ * Optimiza y sube una foto de producto con indicador de progreso (Pasos 3.1 y 3.2).
  */
-export async function uploadProductImage(file, { maxDimension = 1000 } = {}) {
+export async function uploadProductImage(
+  file,
+  { maxDimension = 1200, onProgress } = {}
+) {
   const originalSizeKB = Math.max(1, Math.round(file.size / 1024));
-  const compressedBlob = await compressImage(file, maxDimension);
+  const compressedBlob = await compressImage(file, maxDimension, onProgress);
   const sizeKB = Math.max(1, Math.round(compressedBlob.size / 1024));
 
   if (isCloudinaryConfigured) {
-    const formData = new FormData();
-    formData.append('file', compressedBlob, 'producto.jpg');
-    formData.append('upload_preset', cloudinaryConfig.uploadPreset);
-    formData.append('folder', 'finca-villa-bonita');
-
-    const response = await fetch(
-      `https://api.cloudinary.com/v1_1/${cloudinaryConfig.cloudName}/image/upload`,
-      {
-        method: 'POST',
-        body: formData,
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error(
-        'No se pudo subir la imagen a Cloudinary. Verifica tu Upload Preset en .env.'
-      );
-    }
-
-    const data = await response.json();
+    onProgress?.(70, 'Conectando con Cloudinary...');
+    const secureUrl = await uploadBlobToCloudinary(compressedBlob, onProgress);
+    onProgress?.(100, 'Foto subida y optimizada');
     return {
-      url: data.secure_url,
+      url: secureUrl,
       sizeKB,
       originalSizeKB,
       provider: 'cloudinary',
     };
   }
 
+  onProgress?.(85, 'Preparando vista previa...');
   const dataUrl = await blobToDataUrl(compressedBlob);
+  onProgress?.(100, 'Foto optimizada lista');
   return {
     url: dataUrl,
     sizeKB,

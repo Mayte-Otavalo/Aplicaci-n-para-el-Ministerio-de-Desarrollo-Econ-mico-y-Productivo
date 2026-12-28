@@ -16,6 +16,7 @@ import {
   createOrderDoc,
   createProductDoc,
   deleteCategoryDoc,
+  deleteProductDoc,
   reorderCategoriesBatch,
   saveOrganizationProfile,
   seedInitialFirestoreData,
@@ -385,7 +386,7 @@ export function StoreProvider({ children }) {
     );
   };
 
-  // Productos
+  // Productos (CRUD completo — Semana 3)
   const toggleProductAvailability = async (productId) => {
     const current = products.find((p) => p.id === productId);
     if (!current) return;
@@ -400,40 +401,39 @@ export function StoreProvider({ children }) {
     );
   };
 
-  const updateProduct = async (productId, updates) => {
-    const current = products.find((p) => p.id === productId);
-    if (!current) return;
-    if (isFirebaseConfigured) {
-      await updateProductDoc(productId, updates);
-      return;
+  const createProduct = async (payload) => {
+    const trimmedName = (payload.nombre || '').trim();
+    if (!trimmedName) {
+      throw new Error('Ingresa el nombre del producto.');
     }
-    setProducts((prev) =>
-      prev.map((prod) =>
-        prod.id === productId ? { ...prod, ...updates } : prod
-      )
-    );
-  };
+    const numericPrice = Number(payload.precio);
+    if (Number.isNaN(numericPrice) || numericPrice < 0) {
+      throw new Error('Ingresa un precio referencial válido.');
+    }
+    if (!payload.categoriaId) {
+      throw new Error('Selecciona una categoría para el producto.');
+    }
 
-  const addDemoProduct = async (payload) => {
     const clean = {
-      nombre: payload.nombre.trim(),
+      nombre: trimmedName,
       categoriaId: payload.categoriaId,
-      precio: Number(payload.precio) || 0,
+      precio: Number(numericPrice.toFixed(2)),
       unidad: payload.unidad?.trim() || 'Presentación artesanal',
-      descripcion: payload.descripcion.trim(),
+      descripcion: (payload.descripcion || '').trim(),
       historiaProducto:
         payload.historiaProducto?.trim() ||
         'Elaborado artesanalmente en pequeños lotes en Finca Villa Bonita.',
       imagenUrl: payload.imagenUrl || '/images/prod-cacao.jpg',
-      organizacionNombre: organization.nombre,
-      disponible: true,
-      destacado: false,
+      organizacionNombre:
+        payload.organizacionNombre?.trim() || organization.nombre,
+      disponible:
+        payload.disponible !== undefined ? Boolean(payload.disponible) : true,
+      destacado: Boolean(payload.destacado),
       etiquetaArtesanal: payload.etiquetaArtesanal?.trim() || 'Hecho a mano',
     };
 
     if (isFirebaseConfigured) {
-      await createProductDoc(clean);
-      return;
+      return await createProductDoc(clean);
     }
 
     const newProduct = {
@@ -441,7 +441,71 @@ export function StoreProvider({ children }) {
       ...clean,
     };
     setProducts((prev) => [newProduct, ...prev]);
+    return newProduct;
   };
+
+  const updateProduct = async (productId, updates) => {
+    const current = products.find((p) => p.id === productId);
+    if (!current) return;
+
+    const clean = { ...updates };
+    if (clean.nombre !== undefined) {
+      const trimmedName = clean.nombre.trim();
+      if (!trimmedName) {
+        throw new Error('El nombre del producto no puede quedar vacío.');
+      }
+      clean.nombre = trimmedName;
+    }
+    if (clean.precio !== undefined) {
+      const numericPrice = Number(clean.precio);
+      if (Number.isNaN(numericPrice) || numericPrice < 0) {
+        throw new Error('Ingresa un precio referencial válido.');
+      }
+      clean.precio = Number(numericPrice.toFixed(2));
+    }
+    if (clean.unidad !== undefined) {
+      clean.unidad = clean.unidad.trim() || 'Presentación artesanal';
+    }
+    if (clean.descripcion !== undefined) {
+      clean.descripcion = clean.descripcion.trim();
+    }
+    if (clean.historiaProducto !== undefined) {
+      clean.historiaProducto = clean.historiaProducto.trim();
+    }
+    if (clean.organizacionNombre !== undefined) {
+      clean.organizacionNombre =
+        clean.organizacionNombre.trim() || organization.nombre;
+    }
+    if (clean.etiquetaArtesanal !== undefined) {
+      clean.etiquetaArtesanal = clean.etiquetaArtesanal.trim();
+    }
+    if (clean.disponible !== undefined) {
+      clean.disponible = Boolean(clean.disponible);
+    }
+    if (clean.destacado !== undefined) {
+      clean.destacado = Boolean(clean.destacado);
+    }
+
+    if (isFirebaseConfigured) {
+      await updateProductDoc(productId, clean);
+      return;
+    }
+
+    setProducts((prev) =>
+      prev.map((prod) => (prod.id === productId ? { ...prod, ...clean } : prod))
+    );
+  };
+
+  const deleteProduct = async (productId) => {
+    if (isFirebaseConfigured) {
+      await deleteProductDoc(productId);
+    } else {
+      setProducts((prev) => prev.filter((prod) => prod.id !== productId));
+    }
+    setCart((prev) => prev.filter((item) => item.productoId !== productId));
+  };
+
+  const addDemoProduct = (payload) => createProduct(payload);
 
   // CRUD completo de Categorías (Paso 2.5)
   const createCategory = async ({
@@ -689,7 +753,9 @@ export function StoreProvider({ children }) {
     submitOrder,
     updateOrderStatus,
     toggleProductAvailability,
+    createProduct,
     updateProduct,
+    deleteProduct,
     addDemoProduct,
     addDemoCategory,
     createCategory,

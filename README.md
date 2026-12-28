@@ -14,7 +14,15 @@ Aplicación web responsive (*mobile-first*) de catálogo digital estilo autoserv
 | **Pagos dentro de la app** | **No incluidos** (exclusión explícita en la Fase 1) |
 | **Modalidad y dedicación** | 100% online / remota — 4 horas diarias en horario laboral, reuniones semanales |
 | **Hitos clave** | Validación de horas al **31 de enero** • Cierre aproximado al **28 de febrero de 2027** |
-| **Estado actual** | Avance Semana 2 — Firebase Auth, Cloud Firestore, Reglas de Seguridad, Perfil/Historia y CRUD de Categorías |
+| **Estado actual** | Avance Semana 3 — Gestión integral de Productos (CRUD), fotografía optimizada (< 200 KB) y lote piloto de 9 productos |
+
+## Avance Semana 3 (Completado)
+
+- **Compresión y carga de fotografías (`src/services/imageUploadService.js`):** subida desde PC o celular con redimensionamiento y compresión automática en el navegador (`< 200 KB`), vista previa inmediata, indicador visual de progreso y soporte listo para Cloudinary (`Unsigned Upload Preset` + transformación `f_auto,q_auto,w_1200,c_limit`).
+- **CRUD integral de Productos (`src/components/AdminProductsPanel.jsx`):** formulario completo de creación y edición (foto, nombre, categoría, precio, presentación, etiqueta, organización, descripción, historia de origen, disponible/agotado y destacado).
+- **Listado administrativo inteligente:** buscador instantáneo, filtro por categoría, filtro por disponibilidad, interruptor 1 toque *Disponible/Agotado*, cambio rápido de foto y eliminación con confirmación segura.
+- **Lote piloto ampliado:** 9 productos artesanales con fotografías, descripciones e historias de origen.
+- **Guía de configuración Cloudinary:** [`docs/guia-semana-3-cloudinary.md`](docs/guia-semana-3-cloudinary.md).
 
 ## Avance Semana 2 (Completado)
 
@@ -59,7 +67,8 @@ Luego abre la URL local que muestre Vite (por ejemplo `http://localhost:5173/cat
 ├── docs/
 │   ├── requerimientos-y-alcance.md                      # Resumen de requerimientos, módulos y cronograma
 │   ├── costos-e-infraestructura.md                      # Análisis de costos y arquitectura gratuita ($0)
-│   └── guia-semana-2-firebase.md                        # Guía paso a paso de Firebase Auth + Firestore ($0)
+│   ├── guia-semana-2-firebase.md                        # Guía paso a paso de Firebase Auth + Firestore ($0)
+│   └── guia-semana-3-cloudinary.md                      # Guía paso a paso de Cloudinary Free + compresión < 200 KB
 ├── firestore.rules                                      # Reglas de seguridad de Cloud Firestore (Paso 2.2)
 ├── firestore.indexes.json                               # Índices de Cloud Firestore
 ├── Hoja_de_Ruta_Proyecto_Gratuita_Finca_Villa_Bonita.docx

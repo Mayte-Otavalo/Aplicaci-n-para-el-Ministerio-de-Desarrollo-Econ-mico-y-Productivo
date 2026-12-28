@@ -161,6 +161,54 @@ export const INITIAL_PRODUCTS = [
     destacado: false,
     etiquetaArtesanal: 'Horneado a mano',
   },
+  {
+    id: 'prod-7',
+    nombre: 'Chocolate Artesanal para Taza en Discos',
+    categoriaId: 'cat-cacao-cafe',
+    precio: 5.25,
+    unidad: 'Empaque 200 g (6 discos)',
+    descripcion:
+      'Pasta pura de cacao fino de aroma con toque de canela y panela, lista para disolver en leche o agua caliente.',
+    historiaProducto:
+      'Molido en frío a partir de granos seleccionados de la finca y moldeado a mano en discos tradicionales para revivir las meriendas familiares de campo.',
+    imagenUrl: '/images/prod-chocolate-taza.jpg',
+    organizacionNombre: 'Finca Villa Bonita',
+    disponible: true,
+    destacado: true,
+    etiquetaArtesanal: 'Cacao puro • Canela',
+  },
+  {
+    id: 'prod-8',
+    nombre: 'Yogurt Natural Artesanal con Mora',
+    categoriaId: 'cat-lacteos',
+    precio: 4.0,
+    unidad: 'Frasco de vidrio 500 ml',
+    descripcion:
+      'Yogurt cremoso de fermentación natural con mermelada ligera de moras de finca y sin preservantes artificiales.',
+    historiaProducto:
+      'Elaborado cada semana con leche fresca recién ordeñada y cultivos lácticos naturales, endulzado suavemente con fruta cosechada en nuestras parcelas.',
+    imagenUrl: '/images/prod-yogurt.jpg',
+    organizacionNombre: 'Finca Villa Bonita',
+    disponible: true,
+    destacado: false,
+    etiquetaArtesanal: 'Sin preservantes',
+  },
+  {
+    id: 'prod-9',
+    nombre: 'Galletas Artesanales de Avena y Miel',
+    categoriaId: 'cat-panaderia',
+    precio: 3.25,
+    unidad: 'Bolsa kraft 10 unidades',
+    descripcion:
+      'Galletas crocantes por fuera y suaves por dentro, horneadas con avena integral, mantequilla de campo y miel pura.',
+    historiaProducto:
+      'Horneadas en tandas pequeñas cada mañana utilizando nuestra propia miel multifloral en lugar de azúcar refinada, ideales para acompañar café o infusiones.',
+    imagenUrl: '/images/prod-galletas.jpg',
+    organizacionNombre: 'Finca Villa Bonita',
+    disponible: true,
+    destacado: false,
+    etiquetaArtesanal: 'Con miel pura',
+  },
 ];
 
 export const INITIAL_ORDERS = [

@@ -6,7 +6,6 @@ import {
   ArrowDown,
   ArrowUp,
   BookOpen,
-  Camera,
   Check,
   ClipboardList,
   Cloud,
@@ -31,6 +30,7 @@ import {
   X,
 } from 'lucide-react';
 import { BrandMark } from '../components/BrandMark';
+import { AdminProductsPanel } from '../components/AdminProductsPanel';
 import { useStore } from '../context/StoreContext';
 import { getPublicCatalogUrl } from '../services/config';
 import { uploadProductImage } from '../services/imageUploadService';
@@ -44,15 +44,6 @@ const TABS = [
   { id: 'qr', label: 'Código QR y URL', icon: QrCode },
 ];
 
-const SAMPLE_IMAGES = [
-  { label: 'Cacao artesanal', url: '/images/prod-cacao.jpg' },
-  { label: 'Café de altura', url: '/images/prod-cafe.jpg' },
-  { label: 'Miel pura', url: '/images/prod-miel.jpg' },
-  { label: 'Mermelada casera', url: '/images/prod-mermelada.jpg' },
-  { label: 'Queso fresco', url: '/images/prod-queso.jpg' },
-  { label: 'Pan y bizcochos', url: '/images/prod-pan.jpg' },
-];
-
 export function AdminDashboardPage() {
   const {
     isFirebaseConfigured,
@@ -64,9 +55,6 @@ export function AdminDashboardPage() {
     products,
     orders,
     updateOrderStatus,
-    toggleProductAvailability,
-    updateProduct,
-    addDemoProduct,
     createCategory,
     updateCategory,
     toggleCategoryActive,
@@ -110,23 +98,7 @@ export function AdminDashboardPage() {
     activa: true,
   });
   const [confirmDeleteCatId, setConfirmDeleteCatId] = useState(null);
-
-  // Estado rápido de Productos + carga de fotografía
-  const [newProd, setNewProd] = useState({
-    nombre: '',
-    categoriaId: '',
-    precio: '',
-    unidad: '',
-    descripcion: '',
-    historiaProducto: '',
-    etiquetaArtesanal: 'Hecho a mano',
-    imagenUrl: '/images/prod-cacao.jpg',
-  });
-  const [uploadingPhoto, setUploadingPhoto] = useState(false);
-  const [uploadedPhotoInfo, setUploadedPhotoInfo] = useState(null);
-  const [uploadingProductId, setUploadingProductId] = useState(null);
   const [uploadingLogo, setUploadingLogo] = useState(false);
-  const newProdFileInputRef = useRef(null);
 
   // Estado Perfil e Historia (Paso 2.4)
   const [orgForm, setOrgForm] = useState({
@@ -161,12 +133,6 @@ export function AdminDashboardPage() {
     });
     setLogoPreviewFailed(false);
   }, [organization]);
-
-  useEffect(() => {
-    if (!newProd.categoriaId && sortedCategories.length > 0) {
-      setNewProd((prev) => ({ ...prev, categoriaId: sortedCategories[0].id }));
-    }
-  }, [sortedCategories, newProd.categoriaId]);
 
   const publicUrl = getPublicCatalogUrl();
   const newOrdersCount = orders.filter((o) => o.estado === 'Nuevo').length;
@@ -323,50 +289,6 @@ export function AdminDashboardPage() {
     }
   };
 
-  // Handlers de carga de fotografías de productos y logotipo
-  const handleNewProductPhotoChange = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploadingPhoto(true);
-    setErrorNotice('');
-    try {
-      const result = await uploadProductImage(file);
-      setNewProd((prev) => ({ ...prev, imagenUrl: result.url }));
-      setUploadedPhotoInfo({
-        name: file.name,
-        sizeKB: result.sizeKB,
-        originalSizeKB: result.originalSizeKB,
-      });
-      flashNotice(
-        `Foto cargada y optimizada (${result.originalSizeKB} KB → ${result.sizeKB} KB).`
-      );
-    } catch (err) {
-      flashError(err?.message || 'No se pudo procesar la foto del producto.');
-    } finally {
-      setUploadingPhoto(false);
-      e.target.value = '';
-    }
-  };
-
-  const handleReplaceProductPhoto = async (productId, e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploadingProductId(productId);
-    setErrorNotice('');
-    try {
-      const result = await uploadProductImage(file);
-      await updateProduct(productId, { imagenUrl: result.url });
-      flashNotice(
-        `Foto del producto actualizada (${result.sizeKB} KB) y visible en /catalogo.`
-      );
-    } catch (err) {
-      flashError(err?.message || 'No se pudo actualizar la foto del producto.');
-    } finally {
-      setUploadingProductId(null);
-      e.target.value = '';
-    }
-  };
-
   const handleUploadLogo = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -384,35 +306,6 @@ export function AdminDashboardPage() {
     } finally {
       setUploadingLogo(false);
       e.target.value = '';
-    }
-  };
-
-  // Handler Productos
-  const handleAddProduct = async (e) => {
-    e.preventDefault();
-    if (!newProd.nombre.trim() || !newProd.precio) return;
-    setBusyAction(true);
-    try {
-      await addDemoProduct({
-        ...newProd,
-        categoriaId: newProd.categoriaId || sortedCategories[0]?.id,
-      });
-      setNewProd({
-        nombre: '',
-        categoriaId: sortedCategories[0]?.id || '',
-        precio: '',
-        unidad: '',
-        descripcion: '',
-        historiaProducto: '',
-        etiquetaArtesanal: 'Hecho a mano',
-        imagenUrl: '/images/prod-cacao.jpg',
-      });
-      setUploadedPhotoInfo(null);
-      flashNotice('Producto artesanal agregado y visible en /catalogo.');
-    } catch (err) {
-      flashError(err?.message || 'No se pudo guardar el producto.');
-    } finally {
-      setBusyAction(false);
     }
   };
 
@@ -1402,236 +1295,9 @@ export function AdminDashboardPage() {
             </div>
           )}
 
-          {/* TAB: PRODUCTOS */}
+          {/* TAB: PRODUCTOS (SEMANA 3 — CRUD COMPLETO + FOTOS OPTIMIZADAS) */}
           {activeTab === 'productos' && (
-            <div className="space-y-6">
-              <form
-                onSubmit={handleAddProduct}
-                className="rounded-3xl bg-white border border-sand p-5 sm:p-6 space-y-4"
-              >
-                <h2 className="font-display font-bold text-lg text-cacao flex items-center gap-2">
-                  <Plus className="w-5 h-5 text-terracotta" />
-                  Agregar producto artesanal
-                </h2>
-
-                {/* Carga de foto del producto */}
-                <div className="rounded-2xl bg-linen border border-sand p-4 flex flex-col sm:flex-row sm:items-center gap-4">
-                  <div className="w-24 h-24 rounded-2xl overflow-hidden bg-parchment border border-sand shrink-0">
-                    <img
-                      src={newProd.imagenUrl}
-                      alt="Vista previa del producto"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                  <div className="flex-1 space-y-2.5">
-                    <div>
-                      <p className="text-xs font-bold uppercase tracking-wide text-earth">
-                        Fotografía del producto
-                      </p>
-                      <p className="text-xs text-earth/90 mt-0.5">
-                        Sube una foto desde tu computadora o celular (JPG, PNG o WebP). Se comprime automáticamente para cargar rápido.
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <button
-                        type="button"
-                        disabled={uploadingPhoto}
-                        onClick={() => newProdFileInputRef.current?.click()}
-                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-forest hover:bg-forest-light disabled:opacity-60 text-white text-xs font-bold cursor-pointer shadow-xs"
-                      >
-                        <Upload className="w-4 h-4" />
-                        {uploadingPhoto
-                          ? 'Optimizando foto...'
-                          : 'Subir foto desde mi equipo'}
-                      </button>
-                      <input
-                        ref={newProdFileInputRef}
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp,image/avif"
-                        onChange={handleNewProductPhotoChange}
-                        className="hidden"
-                      />
-
-                      <select
-                        value={
-                          SAMPLE_IMAGES.some((i) => i.url === newProd.imagenUrl)
-                            ? newProd.imagenUrl
-                            : ''
-                        }
-                        onChange={(e) => {
-                          if (!e.target.value) return;
-                          setUploadedPhotoInfo(null);
-                          setNewProd((p) => ({
-                            ...p,
-                            imagenUrl: e.target.value,
-                          }));
-                        }}
-                        className="px-3 py-2 rounded-xl bg-white border border-sand text-xs font-semibold text-earth"
-                      >
-                        <option value="" disabled>
-                          Foto personalizada cargada
-                        </option>
-                        {SAMPLE_IMAGES.map((img) => (
-                          <option key={img.url} value={img.url}>
-                            O usar muestra: {img.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    {uploadedPhotoInfo && (
-                      <p className="text-xs font-semibold text-forest flex items-center gap-1.5">
-                        <Check className="w-3.5 h-3.5" />
-                        {uploadedPhotoInfo.name} ({uploadedPhotoInfo.sizeKB} KB)
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                  <input
-                    type="text"
-                    required
-                    placeholder="Nombre del producto *"
-                    value={newProd.nombre}
-                    onChange={(e) =>
-                      setNewProd((p) => ({ ...p, nombre: e.target.value }))
-                    }
-                    className="px-3.5 py-2.5 rounded-xl bg-linen border border-sand text-sm"
-                  />
-                  <select
-                    value={newProd.categoriaId}
-                    onChange={(e) =>
-                      setNewProd((p) => ({ ...p, categoriaId: e.target.value }))
-                    }
-                    className="px-3.5 py-2.5 rounded-xl bg-linen border border-sand text-sm"
-                  >
-                    {sortedCategories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.nombre}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="number"
-                    step="0.05"
-                    min="0.1"
-                    required
-                    placeholder="Precio USD (ej. 5.50) *"
-                    value={newProd.precio}
-                    onChange={(e) =>
-                      setNewProd((p) => ({ ...p, precio: e.target.value }))
-                    }
-                    className="px-3.5 py-2.5 rounded-xl bg-linen border border-sand text-sm"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Presentación (ej. Frasco 250 g)"
-                    value={newProd.unidad}
-                    onChange={(e) =>
-                      setNewProd((p) => ({ ...p, unidad: e.target.value }))
-                    }
-                    className="px-3.5 py-2.5 rounded-xl bg-linen border border-sand text-sm"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Etiqueta (ej. Hecho a mano)"
-                    value={newProd.etiquetaArtesanal}
-                    onChange={(e) =>
-                      setNewProd((p) => ({
-                        ...p,
-                        etiquetaArtesanal: e.target.value,
-                      }))
-                    }
-                    className="px-3.5 py-2.5 rounded-xl bg-linen border border-sand text-sm sm:col-span-2"
-                  />
-                </div>
-                <textarea
-                  rows={2}
-                  required
-                  placeholder="Descripción breve del producto *"
-                  value={newProd.descripcion}
-                  onChange={(e) =>
-                    setNewProd((p) => ({ ...p, descripcion: e.target.value }))
-                  }
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-linen border border-sand text-sm resize-none"
-                />
-                <textarea
-                  rows={2}
-                  placeholder="Historia de origen del producto (opcional)"
-                  value={newProd.historiaProducto}
-                  onChange={(e) =>
-                    setNewProd((p) => ({
-                      ...p,
-                      historiaProducto: e.target.value,
-                    }))
-                  }
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-linen border border-sand text-sm resize-none"
-                />
-                <button
-                  type="submit"
-                  disabled={
-                    busyAction || uploadingPhoto || sortedCategories.length === 0
-                  }
-                  className="px-5 py-2.5 rounded-xl bg-terracotta hover:bg-terracotta-dark disabled:opacity-60 text-white text-sm font-bold cursor-pointer"
-                >
-                  Guardar producto en catálogo
-                </button>
-              </form>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {products.map((prod) => (
-                  <div
-                    key={prod.id}
-                    className="rounded-2xl bg-white border border-sand p-4 flex items-center gap-4"
-                  >
-                    <div className="relative shrink-0">
-                      <img
-                        src={prod.imagenUrl}
-                        alt={prod.nombre}
-                        className="w-18 h-18 rounded-xl object-cover bg-parchment"
-                      />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <h3 className="font-bold text-sm text-cacao truncate">
-                        {prod.nombre}
-                      </h3>
-                      <p className="text-xs text-earth">{prod.unidad}</p>
-                      <p className="font-extrabold text-forest text-sm mt-1">
-                        ${Number(prod.precio).toFixed(2)}
-                      </p>
-                    </div>
-                    <div className="flex flex-col items-end gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => toggleProductAvailability(prod.id)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
-                          prod.disponible
-                            ? 'bg-forest-soft text-forest hover:bg-forest/20'
-                            : 'bg-parchment text-earth hover:bg-sand'
-                        }`}
-                      >
-                        {prod.disponible ? 'Disponible' : 'Agotado'}
-                      </button>
-
-                      <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-linen hover:bg-parchment border border-sand text-[11px] font-bold text-cacao cursor-pointer">
-                        <Camera className="w-3.5 h-3.5 text-terracotta" />
-                        {uploadingProductId === prod.id
-                          ? 'Subiendo...'
-                          : 'Cambiar foto'}
-                        <input
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp,image/avif"
-                          disabled={uploadingProductId === prod.id}
-                          onChange={(e) => handleReplaceProductPhoto(prod.id, e)}
-                          className="hidden"
-                        />
-                      </label>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <AdminProductsPanel onNotice={flashNotice} onError={flashError} />
           )}
 
           {/* TAB: PEDIDOS */}

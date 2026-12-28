@@ -182,7 +182,36 @@ export async function createProductDoc(payload) {
 
 export async function updateProductDoc(productId, updates) {
   const firestore = requireDb();
-  await updateDoc(doc(firestore, COLLECTIONS.PRODUCTS, productId), updates);
+  const clean = { ...updates };
+  if (typeof clean.nombre === 'string') clean.nombre = clean.nombre.trim();
+  if (typeof clean.unidad === 'string') clean.unidad = clean.unidad.trim();
+  if (typeof clean.descripcion === 'string') {
+    clean.descripcion = clean.descripcion.trim();
+  }
+  if (typeof clean.historiaProducto === 'string') {
+    clean.historiaProducto = clean.historiaProducto.trim();
+  }
+  if (typeof clean.etiquetaArtesanal === 'string') {
+    clean.etiquetaArtesanal = clean.etiquetaArtesanal.trim();
+  }
+  if (typeof clean.organizacionNombre === 'string') {
+    clean.organizacionNombre = clean.organizacionNombre.trim();
+  }
+  if (clean.precio !== undefined) {
+    clean.precio = Math.max(0, Number(clean.precio) || 0);
+  }
+  if (clean.disponible !== undefined) {
+    clean.disponible = Boolean(clean.disponible);
+  }
+  if (clean.destacado !== undefined) {
+    clean.destacado = Boolean(clean.destacado);
+  }
+  await updateDoc(doc(firestore, COLLECTIONS.PRODUCTS, productId), clean);
+}
+
+export async function deleteProductDoc(productId) {
+  const firestore = requireDb();
+  await deleteDoc(doc(firestore, COLLECTIONS.PRODUCTS, productId));
 }
 
 export async function createOrderDoc(orderPayload) {
