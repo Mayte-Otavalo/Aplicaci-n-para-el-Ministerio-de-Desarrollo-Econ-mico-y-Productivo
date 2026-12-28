@@ -6,6 +6,7 @@ import {
   ArrowDown,
   ArrowUp,
   BookOpen,
+  Camera,
   Check,
   ClipboardList,
   Cloud,
@@ -25,16 +26,14 @@ import {
   QrCode,
   RotateCcw,
   Save,
-  ShieldCheck,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import { BrandMark } from '../components/BrandMark';
 import { useStore } from '../context/StoreContext';
-import {
-  getPublicCatalogUrl,
-  isCloudinaryConfigured,
-} from '../services/config';
+import { getPublicCatalogUrl } from '../services/config';
+import { uploadProductImage } from '../services/imageUploadService';
 
 const TABS = [
   { id: 'resumen', label: 'Resumen', icon: LayoutDashboard },
@@ -66,6 +65,7 @@ export function AdminDashboardPage() {
     orders,
     updateOrderStatus,
     toggleProductAvailability,
+    updateProduct,
     addDemoProduct,
     createCategory,
     updateCategory,
@@ -111,7 +111,7 @@ export function AdminDashboardPage() {
   });
   const [confirmDeleteCatId, setConfirmDeleteCatId] = useState(null);
 
-  // Estado rápido de Productos (preparado para Semana 3)
+  // Estado rápido de Productos + carga de fotografía
   const [newProd, setNewProd] = useState({
     nombre: '',
     categoriaId: '',
@@ -122,6 +122,11 @@ export function AdminDashboardPage() {
     etiquetaArtesanal: 'Hecho a mano',
     imagenUrl: '/images/prod-cacao.jpg',
   });
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [uploadedPhotoInfo, setUploadedPhotoInfo] = useState(null);
+  const [uploadingProductId, setUploadingProductId] = useState(null);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const newProdFileInputRef = useRef(null);
 
   // Estado Perfil e Historia (Paso 2.4)
   const [orgForm, setOrgForm] = useState({
@@ -318,6 +323,70 @@ export function AdminDashboardPage() {
     }
   };
 
+  // Handlers de carga de fotografías de productos y logotipo
+  const handleNewProductPhotoChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingPhoto(true);
+    setErrorNotice('');
+    try {
+      const result = await uploadProductImage(file);
+      setNewProd((prev) => ({ ...prev, imagenUrl: result.url }));
+      setUploadedPhotoInfo({
+        name: file.name,
+        sizeKB: result.sizeKB,
+        originalSizeKB: result.originalSizeKB,
+      });
+      flashNotice(
+        `Foto cargada y optimizada (${result.originalSizeKB} KB → ${result.sizeKB} KB).`
+      );
+    } catch (err) {
+      flashError(err?.message || 'No se pudo procesar la foto del producto.');
+    } finally {
+      setUploadingPhoto(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleReplaceProductPhoto = async (productId, e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingProductId(productId);
+    setErrorNotice('');
+    try {
+      const result = await uploadProductImage(file);
+      await updateProduct(productId, { imagenUrl: result.url });
+      flashNotice(
+        `Foto del producto actualizada (${result.sizeKB} KB) y visible en /catalogo.`
+      );
+    } catch (err) {
+      flashError(err?.message || 'No se pudo actualizar la foto del producto.');
+    } finally {
+      setUploadingProductId(null);
+      e.target.value = '';
+    }
+  };
+
+  const handleUploadLogo = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingLogo(true);
+    setErrorNotice('');
+    try {
+      const result = await uploadProductImage(file, { maxDimension: 512 });
+      setLogoPreviewFailed(false);
+      setOrgForm((prev) => ({ ...prev, logoUrl: result.url }));
+      flashNotice(
+        `Logotipo cargado (${result.sizeKB} KB). Haz clic en "Guardar cambios" para aplicarlo.`
+      );
+    } catch (err) {
+      flashError(err?.message || 'No se pudo cargar el logotipo.');
+    } finally {
+      setUploadingLogo(false);
+      e.target.value = '';
+    }
+  };
+
   // Handler Productos
   const handleAddProduct = async (e) => {
     e.preventDefault();
@@ -338,6 +407,7 @@ export function AdminDashboardPage() {
         etiquetaArtesanal: 'Hecho a mano',
         imagenUrl: '/images/prod-cacao.jpg',
       });
+      setUploadedPhotoInfo(null);
       flashNotice('Producto artesanal agregado y visible en /catalogo.');
     } catch (err) {
       flashError(err?.message || 'No se pudo guardar el producto.');
@@ -531,10 +601,10 @@ export function AdminDashboardPage() {
                 {TABS.find((t) => t.id === activeTab)?.label}
               </h1>
               <p className="text-[11px] font-semibold text-earth">
-                Semana 2 •{' '}
+                {organization.nombre} •{' '}
                 {isFirebaseConfigured
-                  ? 'Firebase Auth + Cloud Firestore ($0 USD)'
-                  : 'Modo demo local (listo para conectar .env)'}
+                  ? 'Conectado en tiempo real'
+                  : 'Modo demostración local'}
               </p>
             </div>
           </div>
@@ -631,7 +701,7 @@ export function AdminDashboardPage() {
                   </div>
                 )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="rounded-2xl bg-white border border-sand p-5">
                   <p className="text-xs font-bold uppercase tracking-wider text-earth">
                     Categorías activas
@@ -665,91 +735,21 @@ export function AdminDashboardPage() {
                     {orders.length} registrados en total
                   </p>
                 </div>
-                <div className="rounded-2xl bg-white border border-sand p-5">
-                  <p className="text-xs font-bold uppercase tracking-wider text-earth">
-                    Costo mensual
-                  </p>
-                  <p className="text-3xl font-extrabold text-forest mt-1">$0</p>
-                  <p className="text-xs text-earth mt-1">Plan Spark + Hobby</p>
-                </div>
               </div>
 
               <div className="rounded-3xl bg-white border border-sand p-6 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-display font-bold text-xl text-cacao">
-                    Avance Semana 2 — Servicios y Seguridad ($0 USD)
-                  </h2>
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-forest-soft text-forest text-xs font-bold">
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    REQ-03 y REQ-06
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                  <div className="p-4 rounded-2xl bg-linen border border-sand flex items-center justify-between gap-2">
-                    <div>
-                      <p className="font-bold text-cacao">
-                        Firebase Auth + Cloud Firestore
-                      </p>
-                      <p className="text-xs text-earth">
-                        Pasos 2.1 y 2.3 — Acceso privado y tiempo real
-                      </p>
-                    </div>
-                    <span
-                      className={`px-2.5 py-1 rounded-full text-xs font-bold shrink-0 ${
-                        isFirebaseConfigured
-                          ? 'bg-forest-soft text-forest'
-                          : 'bg-honey-soft text-cacao'
-                      }`}
-                    >
-                      {isFirebaseConfigured ? 'Conectado' : 'Pendiente .env'}
-                    </span>
-                  </div>
-
-                  <div className="p-4 rounded-2xl bg-linen border border-sand flex items-center justify-between gap-2">
-                    <div>
-                      <p className="font-bold text-cacao">
-                        Reglas de Seguridad (firestore.rules)
-                      </p>
-                      <p className="text-xs text-earth">
-                        Paso 2.2 — Separación comprador vs. admin
-                      </p>
-                    </div>
-                    <span className="px-2.5 py-1 rounded-full bg-forest-soft text-forest text-xs font-bold shrink-0">
-                      Listas
-                    </span>
-                  </div>
-
-                  <div className="p-4 rounded-2xl bg-linen border border-sand flex items-center justify-between gap-2">
-                    <div>
-                      <p className="font-bold text-cacao">
-                        Perfil Institucional y CRUD Categorías
-                      </p>
-                      <p className="text-xs text-earth">
-                        Pasos 2.4 y 2.5 — Edición, orden y borrado seguro
-                      </p>
-                    </div>
-                    <span className="px-2.5 py-1 rounded-full bg-forest-soft text-forest text-xs font-bold shrink-0">
-                      Operativo
-                    </span>
-                  </div>
-
-                  <div className="p-4 rounded-2xl bg-linen border border-sand flex items-center justify-between gap-2">
-                    <div>
-                      <p className="font-bold text-cacao">
-                        Cloudinary (fotos &lt; 200 KB)
-                      </p>
-                      <p className="text-xs text-earth">
-                        Plan Free — Próximo paso: Semana 3
-                      </p>
-                    </div>
-                    <span className="px-2.5 py-1 rounded-full bg-honey-soft text-cacao text-xs font-bold shrink-0">
-                      {isCloudinaryConfigured ? 'Conectado' : 'Semana 3'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap gap-2.5 pt-2">
+                <h2 className="font-display font-bold text-lg text-cacao">
+                  Accesos rápidos
+                </h2>
+                <div className="flex flex-wrap gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('productos')}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-terracotta text-white text-xs font-bold hover:bg-terracotta-dark cursor-pointer"
+                  >
+                    <Package className="w-4 h-4" />
+                    Agregar producto y foto
+                  </button>
                   <button
                     type="button"
                     onClick={() => setActiveTab('perfil')}
@@ -765,6 +765,14 @@ export function AdminDashboardPage() {
                   >
                     <FolderKanban className="w-4 h-4" />
                     Gestionar Categorías
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('pedidos')}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-parchment hover:bg-sand text-cacao text-xs font-bold cursor-pointer"
+                  >
+                    <ClipboardList className="w-4 h-4" />
+                    Ver Pedidos ({orders.length})
                   </button>
                 </div>
               </div>
@@ -807,20 +815,49 @@ export function AdminDashboardPage() {
                     <ImageIcon className="w-7 h-7 opacity-80" />
                   )}
                 </div>
-                <div className="flex-1 space-y-1.5">
+                <div className="flex-1 space-y-2">
                   <label className="block text-xs font-bold uppercase text-earth">
-                    URL del logotipo (opcional)
+                    Logotipo de la organización (opcional)
                   </label>
-                  <input
-                    type="url"
-                    placeholder="https://... (deja vacío para usar el emblema artesanal)"
-                    value={orgForm.logoUrl}
-                    onChange={(e) => {
-                      setLogoPreviewFailed(false);
-                      setOrgForm((f) => ({ ...f, logoUrl: e.target.value }));
-                    }}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-sand text-sm text-cacao"
-                  />
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      placeholder="Pega una URL o sube una imagen desde tu equipo"
+                      value={
+                        orgForm.logoUrl.startsWith('data:')
+                          ? 'Imagen subida desde tu dispositivo'
+                          : orgForm.logoUrl
+                      }
+                      onChange={(e) => {
+                        setLogoPreviewFailed(false);
+                        setOrgForm((f) => ({ ...f, logoUrl: e.target.value }));
+                      }}
+                      className="flex-1 px-3.5 py-2.5 rounded-xl bg-white border border-sand text-sm text-cacao"
+                    />
+                    <label className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-forest hover:bg-forest-light text-white text-xs font-bold cursor-pointer shrink-0">
+                      <Upload className="w-3.5 h-3.5" />
+                      {uploadingLogo ? 'Subiendo...' : 'Subir logo'}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/avif"
+                        onChange={handleUploadLogo}
+                        disabled={uploadingLogo}
+                        className="hidden"
+                      />
+                    </label>
+                    {orgForm.logoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLogoPreviewFailed(false);
+                          setOrgForm((f) => ({ ...f, logoUrl: '' }));
+                        }}
+                        className="px-3 py-2.5 rounded-xl bg-parchment hover:bg-sand text-xs font-bold text-earth cursor-pointer"
+                      >
+                        Quitar
+                      </button>
+                    )}
+                  </div>
                   {logoPreviewFailed && (
                     <p className="text-xs font-semibold text-terracotta-dark">
                       No se pudo cargar esa imagen. Se mostrará el emblema artesanal por defecto.
@@ -1376,6 +1413,81 @@ export function AdminDashboardPage() {
                   <Plus className="w-5 h-5 text-terracotta" />
                   Agregar producto artesanal
                 </h2>
+
+                {/* Carga de foto del producto */}
+                <div className="rounded-2xl bg-linen border border-sand p-4 flex flex-col sm:flex-row sm:items-center gap-4">
+                  <div className="w-24 h-24 rounded-2xl overflow-hidden bg-parchment border border-sand shrink-0">
+                    <img
+                      src={newProd.imagenUrl}
+                      alt="Vista previa del producto"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="flex-1 space-y-2.5">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wide text-earth">
+                        Fotografía del producto
+                      </p>
+                      <p className="text-xs text-earth/90 mt-0.5">
+                        Sube una foto desde tu computadora o celular (JPG, PNG o WebP). Se comprime automáticamente para cargar rápido.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        disabled={uploadingPhoto}
+                        onClick={() => newProdFileInputRef.current?.click()}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-forest hover:bg-forest-light disabled:opacity-60 text-white text-xs font-bold cursor-pointer shadow-xs"
+                      >
+                        <Upload className="w-4 h-4" />
+                        {uploadingPhoto
+                          ? 'Optimizando foto...'
+                          : 'Subir foto desde mi equipo'}
+                      </button>
+                      <input
+                        ref={newProdFileInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/avif"
+                        onChange={handleNewProductPhotoChange}
+                        className="hidden"
+                      />
+
+                      <select
+                        value={
+                          SAMPLE_IMAGES.some((i) => i.url === newProd.imagenUrl)
+                            ? newProd.imagenUrl
+                            : ''
+                        }
+                        onChange={(e) => {
+                          if (!e.target.value) return;
+                          setUploadedPhotoInfo(null);
+                          setNewProd((p) => ({
+                            ...p,
+                            imagenUrl: e.target.value,
+                          }));
+                        }}
+                        className="px-3 py-2 rounded-xl bg-white border border-sand text-xs font-semibold text-earth"
+                      >
+                        <option value="" disabled>
+                          Foto personalizada cargada
+                        </option>
+                        {SAMPLE_IMAGES.map((img) => (
+                          <option key={img.url} value={img.url}>
+                            O usar muestra: {img.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {uploadedPhotoInfo && (
+                      <p className="text-xs font-semibold text-forest flex items-center gap-1.5">
+                        <Check className="w-3.5 h-3.5" />
+                        {uploadedPhotoInfo.name} ({uploadedPhotoInfo.sizeKB} KB)
+                      </p>
+                    )}
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                   <input
                     type="text"
@@ -1421,19 +1533,6 @@ export function AdminDashboardPage() {
                     }
                     className="px-3.5 py-2.5 rounded-xl bg-linen border border-sand text-sm"
                   />
-                  <select
-                    value={newProd.imagenUrl}
-                    onChange={(e) =>
-                      setNewProd((p) => ({ ...p, imagenUrl: e.target.value }))
-                    }
-                    className="px-3.5 py-2.5 rounded-xl bg-linen border border-sand text-sm"
-                  >
-                    {SAMPLE_IMAGES.map((img) => (
-                      <option key={img.url} value={img.url}>
-                        Foto muestra: {img.label}
-                      </option>
-                    ))}
-                  </select>
                   <input
                     type="text"
                     placeholder="Etiqueta (ej. Hecho a mano)"
@@ -1444,7 +1543,7 @@ export function AdminDashboardPage() {
                         etiquetaArtesanal: e.target.value,
                       }))
                     }
-                    className="px-3.5 py-2.5 rounded-xl bg-linen border border-sand text-sm"
+                    className="px-3.5 py-2.5 rounded-xl bg-linen border border-sand text-sm sm:col-span-2"
                   />
                 </div>
                 <textarea
@@ -1457,9 +1556,23 @@ export function AdminDashboardPage() {
                   }
                   className="w-full px-3.5 py-2.5 rounded-xl bg-linen border border-sand text-sm resize-none"
                 />
+                <textarea
+                  rows={2}
+                  placeholder="Historia de origen del producto (opcional)"
+                  value={newProd.historiaProducto}
+                  onChange={(e) =>
+                    setNewProd((p) => ({
+                      ...p,
+                      historiaProducto: e.target.value,
+                    }))
+                  }
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-linen border border-sand text-sm resize-none"
+                />
                 <button
                   type="submit"
-                  disabled={busyAction || sortedCategories.length === 0}
+                  disabled={
+                    busyAction || uploadingPhoto || sortedCategories.length === 0
+                  }
                   className="px-5 py-2.5 rounded-xl bg-terracotta hover:bg-terracotta-dark disabled:opacity-60 text-white text-sm font-bold cursor-pointer"
                 >
                   Guardar producto en catálogo
@@ -1472,11 +1585,13 @@ export function AdminDashboardPage() {
                     key={prod.id}
                     className="rounded-2xl bg-white border border-sand p-4 flex items-center gap-4"
                   >
-                    <img
-                      src={prod.imagenUrl}
-                      alt={prod.nombre}
-                      className="w-18 h-18 rounded-xl object-cover shrink-0 bg-parchment"
-                    />
+                    <div className="relative shrink-0">
+                      <img
+                        src={prod.imagenUrl}
+                        alt={prod.nombre}
+                        className="w-18 h-18 rounded-xl object-cover bg-parchment"
+                      />
+                    </div>
                     <div className="flex-1 min-w-0">
                       <h3 className="font-bold text-sm text-cacao truncate">
                         {prod.nombre}
@@ -1486,17 +1601,33 @@ export function AdminDashboardPage() {
                         ${Number(prod.precio).toFixed(2)}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => toggleProductAvailability(prod.id)}
-                      className={`px-3 py-2 rounded-xl text-xs font-bold shrink-0 cursor-pointer transition-colors ${
-                        prod.disponible
-                          ? 'bg-forest-soft text-forest hover:bg-forest/20'
-                          : 'bg-parchment text-earth hover:bg-sand'
-                      }`}
-                    >
-                      {prod.disponible ? 'Disponible' : 'Agotado'}
-                    </button>
+                    <div className="flex flex-col items-end gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => toggleProductAvailability(prod.id)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
+                          prod.disponible
+                            ? 'bg-forest-soft text-forest hover:bg-forest/20'
+                            : 'bg-parchment text-earth hover:bg-sand'
+                        }`}
+                      >
+                        {prod.disponible ? 'Disponible' : 'Agotado'}
+                      </button>
+
+                      <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-linen hover:bg-parchment border border-sand text-[11px] font-bold text-cacao cursor-pointer">
+                        <Camera className="w-3.5 h-3.5 text-terracotta" />
+                        {uploadingProductId === prod.id
+                          ? 'Subiendo...'
+                          : 'Cambiar foto'}
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,image/avif"
+                          disabled={uploadingProductId === prod.id}
+                          onChange={(e) => handleReplaceProductPhoto(prod.id, e)}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
                   </div>
                 ))}
               </div>

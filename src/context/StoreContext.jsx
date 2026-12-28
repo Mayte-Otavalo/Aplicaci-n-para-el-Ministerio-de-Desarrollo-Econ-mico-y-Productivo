@@ -400,6 +400,20 @@ export function StoreProvider({ children }) {
     );
   };
 
+  const updateProduct = async (productId, updates) => {
+    const current = products.find((p) => p.id === productId);
+    if (!current) return;
+    if (isFirebaseConfigured) {
+      await updateProductDoc(productId, updates);
+      return;
+    }
+    setProducts((prev) =>
+      prev.map((prod) =>
+        prod.id === productId ? { ...prod, ...updates } : prod
+      )
+    );
+  };
+
   const addDemoProduct = async (payload) => {
     const clean = {
       nombre: payload.nombre.trim(),
@@ -675,6 +689,7 @@ export function StoreProvider({ children }) {
     submitOrder,
     updateOrderStatus,
     toggleProductAvailability,
+    updateProduct,
     addDemoProduct,
     addDemoCategory,
     createCategory,
