@@ -14,7 +14,12 @@ Aplicación web responsive (*mobile-first*) de catálogo digital estilo autoserv
 | **Pagos dentro de la app** | **No incluidos** (exclusión explícita en la Fase 1) |
 | **Modalidad y dedicación** | 100% online / remota — 4 horas diarias en horario laboral, reuniones semanales |
 | **Hitos clave** | Validación de horas al **31 de enero** • Cierre aproximado al **28 de febrero de 2027** |
-| **Estado actual** | Avance Semanas 7–8 (Listo para Traspaso Institucional — Semana 9) — Respaldos CSV/JSON para Excel, limpieza post-piloto, auditoría de seguridad/cuotas $0 y Guía Rápida de Administradores |
+| **Estado actual** | Proyecto Completo (Semanas 1 a 9) — Plataforma MVP + Optimización Móvil + Respaldos CSV/JSON + Guía Rápida + Paquete de Traspaso y Acta de Cierre ($0 USD) |
+
+## Avance Semana 9 (Completado — Traspaso Institucional y Cierre Final)
+
+- **Protocolo de Traspaso Institucional (`docs/guia-semana-9-traspaso-y-cierre.md`):** checklist paso a paso para transferir GitHub, Firebase Spark, Cloudinary Free, Vercel Hobby y EmailJS opcional al correo oficial, revocar credenciales temporales, emitir el QR definitivo y ejecutar la capacitación práctica final.
+- **Acta de Entrega y Cierre Formal (`docs/acta-entrega-cierre-final.md`):** documento listo para firma antes del 28 de febrero de 2027 con matriz de cumplimiento `REQ-01` a `REQ-06`, inventario de entregables y consolidado de las 9 semanas (~176 horas).
 
 ## Avance Semanas 7 y 8 (Completado — Piloto, Seguridad, Respaldo y Manual)
 
@@ -101,6 +106,8 @@ Luego abre la URL local que muestre Vite (por ejemplo `http://localhost:5173/cat
 │   ├── guia-semana-6-rendimiento-y-alertas.md           # Optimización móvil 3G/4G, UX y configuración EmailJS ($0)
 │   ├── guia-semanas-7-8-piloto-seguridad-y-respaldo.md  # Guion de piloto real, auditoría $0 y limpieza post-piloto
 │   ├── guia-rapida-administradores.md                   # Manual paso a paso para personal no técnico (Paso 8.4)
+│   ├── guia-semana-9-traspaso-y-cierre.md               # Protocolo e inventario de traspaso institucional ($0 USD)
+│   ├── acta-entrega-cierre-final.md                     # Acta formal de entrega y cierre del proyecto (28 feb 2027)
 │   └── matriz-pruebas-mvp-semana-5.md                   # Matriz de pruebas funcionales extremo a extremo (QA)
 ├── firestore.rules                                      # Reglas de seguridad de Cloud Firestore (Paso 2.2)
 ├── firestore.indexes.json                               # Índices de Cloud Firestore
