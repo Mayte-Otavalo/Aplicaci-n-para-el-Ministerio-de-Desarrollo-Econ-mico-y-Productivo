@@ -18,6 +18,7 @@ import {
   Sparkles,
   Star,
   Store,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
@@ -32,6 +33,7 @@ export function CatalogPage() {
     categories,
     products,
     dataLoading,
+    isOnline,
     cart,
     cartCount,
     cartSubtotal,
@@ -153,12 +155,26 @@ export function CatalogPage() {
     <div className="min-h-screen flex flex-col bg-linen artisan-grain">
       <CatalogHeader onOpenCart={() => setCartOpen(true)} />
 
+      {!isOnline && (
+        <div
+          role="status"
+          className="bg-cacao text-linen px-4 py-2.5 text-xs sm:text-sm font-semibold text-center flex items-center justify-center gap-2"
+        >
+          <WifiOff className="w-4 h-4 text-honey shrink-0" />
+          <span>
+            Sin conexión a internet. Puedes seguir explorando el catálogo; al recuperar señal podrás enviar tu pedido.
+          </span>
+        </div>
+      )}
+
       {/* HERO ARTESANAL — PORTADA E IDENTIDAD PÚBLICA (PASO 4.1) */}
       <section className="relative overflow-hidden bg-forest text-white">
         <div className="absolute inset-0">
           <img
             src="/images/hero-finca.jpg"
             alt={`Mesa artesanal de ${organization.nombre}`}
+            fetchPriority="high"
+            decoding="async"
             className="w-full h-full object-cover object-center opacity-50"
           />
           <div className="absolute inset-0 bg-gradient-to-r from-forest via-forest/88 to-forest/45" />
@@ -328,7 +344,24 @@ export function CatalogPage() {
       </section>
 
       {/* CUADRÍCULA DE PRODUCTOS ESTILO KIOSCO (REQ-01, REQ-02) */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-10">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-7 sm:py-10">
+        {/* Banner claro recordando que el pago se coordina fuera de la app (Paso 6.2) */}
+        <div className="mb-6 rounded-2xl bg-honey-soft/90 border border-honey/40 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-sm text-cacao">
+          <span className="inline-flex items-start sm:items-center gap-2">
+            <HeartHandshake className="w-4 h-4 text-terracotta shrink-0 mt-0.5 sm:mt-0" />
+            <span>
+              <strong>Sin cobros en línea:</strong> arma tu pedido gratis aquí y coordina la entrega y el pago directamente con{' '}
+              <strong>{organization.nombre}</strong>.
+            </span>
+          </span>
+          <a
+            href="#nuestra-historia"
+            className="text-xs font-bold text-forest underline shrink-0 self-start sm:self-auto"
+          >
+            ¿Cómo funciona?
+          </a>
+        </div>
+
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-terracotta">
@@ -382,12 +415,25 @@ export function CatalogPage() {
             ))}
           </div>
         ) : filteredProducts.length === 0 ? (
-          <div className="rounded-3xl bg-white border border-sand p-10 text-center space-y-3">
+          <div className="rounded-3xl bg-white border border-sand p-8 sm:p-10 text-center space-y-3">
+            <div className="w-14 h-14 rounded-2xl bg-parchment text-earth flex items-center justify-center mx-auto">
+              <Search className="w-6 h-6" />
+            </div>
             <p className="font-display font-bold text-xl text-cacao">
-              No encontramos productos con ese filtro
+              {searchQuery.trim()
+                ? `No encontramos resultados para “${searchQuery.trim()}”`
+                : onlyAvailable
+                ? 'No hay productos disponibles con este filtro'
+                : currentCategoryObj
+                ? `Aún no hay productos en ${currentCategoryObj.nombre}`
+                : 'No encontramos productos con ese filtro'}
             </p>
-            <p className="text-sm text-earth">
-              Prueba seleccionando otra categoría o limpiando los filtros de búsqueda.
+            <p className="text-sm text-earth max-w-md mx-auto">
+              {searchQuery.trim()
+                ? 'Revisa la ortografía o prueba buscando por nombre o categoría artesanal.'
+                : onlyAvailable
+                ? 'Puedes desactivar el filtro “Solo disponibles” o explorar otras categorías del catálogo.'
+                : 'Explora las demás categorías artesanales mientras actualizamos esta sección.'}
             </p>
             <button
               type="button"
@@ -427,6 +473,7 @@ export function CatalogPage() {
                       src={product.imagenUrl || '/images/prod-cacao.jpg'}
                       alt={product.nombre}
                       loading="lazy"
+                      decoding="async"
                       onError={(e) => {
                         e.currentTarget.src = '/images/prod-cacao.jpg';
                       }}

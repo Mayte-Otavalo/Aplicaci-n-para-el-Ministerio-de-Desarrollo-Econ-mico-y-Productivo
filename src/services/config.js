@@ -29,6 +29,10 @@ export const isCloudinaryConfigured = Boolean(
   cloudinaryConfig.cloudName && cloudinaryConfig.uploadPreset
 );
 
+export const isEmailConfigured = Boolean(
+  emailConfig.serviceId && emailConfig.templateId && emailConfig.publicKey
+);
+
 export const getPublicCatalogUrl = () => {
   const configured = import.meta.env.VITE_PUBLIC_APP_URL;
   if (configured) return `${configured.replace(/\/$/, '')}/catalogo`;

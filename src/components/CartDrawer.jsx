@@ -23,6 +23,8 @@ export function CartDrawer({ open, onClose }) {
     cartCount,
     cartSubtotal,
     organization,
+    isFirebaseConfigured,
+    isOnline,
     updateCartQuantity,
     removeFromCart,
     removeUnavailableCartItems,
@@ -34,6 +36,7 @@ export function CartDrawer({ open, onClose }) {
   const [confirmedOrder, setConfirmedOrder] = useState(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [touched, setTouched] = useState({ name: false, phone: false });
   const [form, setForm] = useState({
     clienteNombre: '',
     clienteTelefono: '',
@@ -42,6 +45,17 @@ export function CartDrawer({ open, onClose }) {
   });
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const nameTrimmed = form.clienteNombre.trim();
+  const phoneDigits = form.clienteTelefono.replace(/\D/g, '');
+  const nameHint =
+    touched.name && nameTrimmed.length < 2
+      ? 'Ingresa al menos 2 letras para identificarte.'
+      : '';
+  const phoneHint =
+    touched.phone && phoneDigits.length < 7
+      ? 'Ingresa un número válido con al menos 7 dígitos (ej. 099 123 4567).'
+      : '';
 
   // Si el carrito se vacía estando en el formulario, regresar a la vista inicial
   useEffect(() => {
@@ -106,15 +120,22 @@ export function CartDrawer({ open, onClose }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setTouched({ name: true, phone: true });
     const cleanName = form.clienteNombre.trim();
     const cleanPhone = form.clienteTelefono.trim();
-    const phoneDigits = cleanPhone.replace(/\D/g, '');
+    const digits = cleanPhone.replace(/\D/g, '');
 
+    if (isFirebaseConfigured && !isOnline) {
+      setError(
+        'Parece que estás sin conexión a internet. Reconéctate para enviar tu pedido.'
+      );
+      return;
+    }
     if (cleanName.length < 2) {
       setError('Por favor ingresa tu nombre completo (mínimo 2 letras).');
       return;
     }
-    if (phoneDigits.length < 7 || cleanPhone.length > 30) {
+    if (digits.length < 7 || cleanPhone.length > 30) {
       setError(
         'Ingresa un teléfono o WhatsApp válido (mínimo 7 dígitos, ej. 099 123 4567).'
       );
@@ -132,6 +153,7 @@ export function CartDrawer({ open, onClose }) {
     try {
       const order = await submitOrder(form);
       setConfirmedOrder(order);
+      setTouched({ name: false, phone: false });
       setForm({
         clienteNombre: '',
         clienteTelefono: '',
@@ -236,6 +258,11 @@ export function CartDrawer({ open, onClose }) {
                   <strong>{organization.nombre}</strong>. Te contactaremos al{' '}
                   <strong>{confirmedOrder.clienteTelefono}</strong> para coordinar entrega y pago.
                 </p>
+                {confirmedOrder.emailAlertSent && (
+                  <p className="text-xs font-semibold text-forest bg-white/75 rounded-xl px-3 py-1.5 inline-block">
+                    Notificación enviada automáticamente al equipo de {organization.nombre}.
+                  </p>
+                )}
               </div>
 
               <div className="rounded-2xl bg-white border border-sand p-4 space-y-2.5">
@@ -544,6 +571,7 @@ export function CartDrawer({ open, onClose }) {
                   maxLength={120}
                   autoComplete="name"
                   value={form.clienteNombre}
+                  onBlur={() => setTouched((t) => ({ ...t, name: true }))}
                   onChange={(e) => {
                     if (error) setError('');
                     setForm((prev) => ({
@@ -552,8 +580,18 @@ export function CartDrawer({ open, onClose }) {
                     }));
                   }}
                   placeholder="Ej. María José Herrera"
-                  className="w-full px-4 py-3 rounded-xl bg-white border border-sand text-sm text-cacao focus:outline-none focus:ring-2 focus:ring-forest/30 focus:border-forest"
+                  aria-invalid={Boolean(nameHint)}
+                  className={`w-full px-4 py-3 rounded-xl bg-white border text-sm text-cacao focus:outline-none focus:ring-2 ${
+                    nameHint
+                      ? 'border-terracotta focus:ring-terracotta/25'
+                      : 'border-sand focus:ring-forest/30 focus:border-forest'
+                  }`}
                 />
+                {nameHint && (
+                  <p className="text-[11px] font-semibold text-terracotta-dark mt-1">
+                    {nameHint}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -567,6 +605,7 @@ export function CartDrawer({ open, onClose }) {
                   maxLength={30}
                   autoComplete="tel"
                   value={form.clienteTelefono}
+                  onBlur={() => setTouched((t) => ({ ...t, phone: true }))}
                   onChange={(e) => {
                     if (error) setError('');
                     setForm((prev) => ({
@@ -575,8 +614,18 @@ export function CartDrawer({ open, onClose }) {
                     }));
                   }}
                   placeholder="Ej. 099 123 4567"
-                  className="w-full px-4 py-3 rounded-xl bg-white border border-sand text-sm text-cacao focus:outline-none focus:ring-2 focus:ring-forest/30 focus:border-forest"
+                  aria-invalid={Boolean(phoneHint)}
+                  className={`w-full px-4 py-3 rounded-xl bg-white border text-sm text-cacao focus:outline-none focus:ring-2 ${
+                    phoneHint
+                      ? 'border-terracotta focus:ring-terracotta/25'
+                      : 'border-sand focus:ring-forest/30 focus:border-forest'
+                  }`}
                 />
+                {phoneHint && (
+                  <p className="text-[11px] font-semibold text-terracotta-dark mt-1">
+                    {phoneHint}
+                  </p>
+                )}
               </div>
 
               <div>

@@ -14,7 +14,14 @@ Aplicación web responsive (*mobile-first*) de catálogo digital estilo autoserv
 | **Pagos dentro de la app** | **No incluidos** (exclusión explícita en la Fase 1) |
 | **Modalidad y dedicación** | 100% online / remota — 4 horas diarias en horario laboral, reuniones semanales |
 | **Hitos clave** | Validación de horas al **31 de enero** • Cierre aproximado al **28 de febrero de 2027** |
-| **Estado actual** | Avance Semana 5 (Hito MVP 100%) — Código QR descargable (PNG/SVG), tarjetas Canvas para WhatsApp/Mostrador, matriz de pruebas QA y consolidado al 31 de enero |
+| **Estado actual** | Avance Semana 6 (Bloque B — v1.0-RC) — Optimización móvil 3G/4G (*code-splitting* y caché ligera), pulido UX sin pagos/offline y alertas opcionales EmailJS ($0) |
+
+## Avance Semana 6 (Completado — Versión Candidata v1.0-RC)
+
+- **Optimización de rendimiento 3G/4G (`vite.config.js`, `src/App.jsx`, `index.html`, `src/context/StoreContext.jsx`):** *code-splitting* por rutas y pestañas con `React.lazy`, separación de `manualChunks` (chunk principal `index.js` reducido de `1,219 kB` a **`82 kB`**), precarga del hero, `decoding="async"` y caché ligera en `localStorage` para apertura instantánea en conexiones lentas.
+- **Pulido UX para compradores primerizos (`src/pages/CatalogPage.jsx`, `src/components/CartDrawer.jsx`):** banner claro recordando que no hay pagos en línea, detección de conexión *offline* para zonas rurales, mensajes específicos en estados vacíos y validación en vivo por campo en el formulario de pedido.
+- **Notificaciones opcionales por correo ($0 USD — `src/services/emailNotificationService.js`):** integración ligera vía REST con **EmailJS Free (200 correos/mes)** sin dependencias extra ni bloqueo de pedidos, más campo editable de correo receptor en *Perfil e Historia*.
+- **Guía de rendimiento y EmailJS:** [`docs/guia-semana-6-rendimiento-y-alertas.md`](docs/guia-semana-6-rendimiento-y-alertas.md).
 
 ## Avance Semana 5 (Completado — Hito MVP)
 
@@ -85,6 +92,7 @@ Luego abre la URL local que muestre Vite (por ejemplo `http://localhost:5173/cat
 │   ├── guia-semana-3-cloudinary.md                      # Guía paso a paso de Cloudinary Free + compresión < 200 KB
 │   ├── guia-semana-4-flujo-pedidos.md                   # Guía de flujo comprador → administrador (Semana 4)
 │   ├── guia-semana-5-qr-y-cierre-mvp.md                 # Consolidado Hito MVP Semana 5 y expediente 96 h
+│   ├── guia-semana-6-rendimiento-y-alertas.md           # Optimización móvil 3G/4G, UX y configuración EmailJS ($0)
 │   └── matriz-pruebas-mvp-semana-5.md                   # Matriz de pruebas funcionales extremo a extremo (QA)
 ├── firestore.rules                                      # Reglas de seguridad de Cloud Firestore (Paso 2.2)
 ├── firestore.indexes.json                               # Índices de Cloud Firestore

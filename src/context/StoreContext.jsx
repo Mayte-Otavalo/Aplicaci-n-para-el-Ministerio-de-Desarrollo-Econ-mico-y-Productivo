@@ -11,6 +11,8 @@ import {
   INITIAL_PRODUCTS,
 } from '../data/mockData';
 import { auth, isFirebaseConfigured } from '../services/firebase';
+import { isEmailConfigured } from '../services/config';
+import { sendOrderEmailNotification } from '../services/emailNotificationService';
 import {
   createCategoryDoc,
   createOrderDoc,
@@ -39,7 +41,26 @@ const STORAGE_KEYS = {
   categories: 'fvb_categories_v1',
   org: 'fvb_org_v1',
   adminSession: 'fvb_admin_demo_session_v1',
+  firestoreCache: 'fvb_firestore_cache_v1',
 };
+
+function readFirestoreCache() {
+  const cached = readStorage(STORAGE_KEYS.firestoreCache, null);
+  if (!cached || typeof cached !== 'object') return null;
+  return cached;
+}
+
+function writeFirestoreCache(partial) {
+  try {
+    const prev = readFirestoreCache() || {};
+    localStorage.setItem(
+      STORAGE_KEYS.firestoreCache,
+      JSON.stringify({ ...prev, ...partial, cachedAt: Date.now() })
+    );
+  } catch {
+    // Ignorar si el almacenamiento local está lleno o bloqueado
+  }
+}
 
 function readStorage(key, fallback) {
   try {
@@ -84,25 +105,33 @@ function sortOrdersByNewest(list) {
 
 export function StoreProvider({ children }) {
   const storageMode = isFirebaseConfigured ? 'firebase' : 'demo';
+  const cachedSnapshot = useMemo(
+    () => (isFirebaseConfigured ? readFirestoreCache() : null),
+    []
+  );
+
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
 
   const [organization, setOrganization] = useState(() =>
     isFirebaseConfigured
-      ? INITIAL_ORGANIZATION
+      ? cachedSnapshot?.organization || INITIAL_ORGANIZATION
       : readStorage(STORAGE_KEYS.org, INITIAL_ORGANIZATION)
   );
   const [organizationExistsInDb, setOrganizationExistsInDb] = useState(
-    !isFirebaseConfigured
+    !isFirebaseConfigured || Boolean(cachedSnapshot?.organization)
   );
   const [categories, setCategories] = useState(() =>
     sortByOrder(
       isFirebaseConfigured
-        ? []
+        ? cachedSnapshot?.categories || []
         : readStorage(STORAGE_KEYS.categories, INITIAL_CATEGORIES)
     )
   );
   const [products, setProducts] = useState(() =>
     isFirebaseConfigured
-      ? []
+      ? cachedSnapshot?.products || []
       : readStorage(STORAGE_KEYS.products, INITIAL_PRODUCTS)
   );
   const [orders, setOrders] = useState(() =>
@@ -124,10 +153,25 @@ export function StoreProvider({ children }) {
     return null;
   });
   const [authLoading, setAuthLoading] = useState(isFirebaseConfigured);
-  const [dataLoading, setDataLoading] = useState(isFirebaseConfigured);
+  const [dataLoading, setDataLoading] = useState(
+    isFirebaseConfigured && !(cachedSnapshot?.products?.length > 0)
+  );
   const [syncError, setSyncError] = useState('');
 
   const isAdminAuthenticated = Boolean(adminUser);
+
+  // Monitoreo de conexión móvil / rural (Paso 6.2)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
 
   // Suscripción a Firebase Authentication (Paso 2.3)
   useEffect(() => {
@@ -182,14 +226,16 @@ export function StoreProvider({ children }) {
       setSyncError('');
       if (docData) {
         setOrganizationExistsInDb(true);
-        setOrganization({
+        const mergedOrg = {
           ...INITIAL_ORGANIZATION,
           ...docData,
           pilares:
             Array.isArray(docData.pilares) && docData.pilares.length > 0
               ? docData.pilares
               : INITIAL_ORGANIZATION.pilares,
-        });
+        };
+        setOrganization(mergedOrg);
+        writeFirestoreCache({ organization: mergedOrg });
       } else {
         setOrganizationExistsInDb(false);
         setOrganization(INITIAL_ORGANIZATION);
@@ -200,7 +246,9 @@ export function StoreProvider({ children }) {
     const unsubCats = subscribeCategories((items) => {
       catsReady = true;
       setSyncError('');
-      setCategories(sortByOrder(items));
+      const ordered = sortByOrder(items);
+      setCategories(ordered);
+      writeFirestoreCache({ categories: ordered });
       checkLoaded();
     }, handleError);
 
@@ -208,6 +256,7 @@ export function StoreProvider({ children }) {
       prodsReady = true;
       setSyncError('');
       setProducts(items);
+      writeFirestoreCache({ products: items });
       checkLoaded();
     }, handleError);
 
@@ -474,7 +523,11 @@ export function StoreProvider({ children }) {
     if (isFirebaseConfigured) {
       const created = await createOrderDoc(basePayload);
       clearCart();
-      return created;
+      const emailResult = await sendOrderEmailNotification(
+        created,
+        organization
+      );
+      return { ...created, emailAlertSent: emailResult.sent };
     }
 
     const newOrder = {
@@ -483,7 +536,11 @@ export function StoreProvider({ children }) {
     };
     setOrders((prev) => sortOrdersByNewest([newOrder, ...prev]));
     clearCart();
-    return newOrder;
+    const emailResult = await sendOrderEmailNotification(
+      newOrder,
+      organization
+    );
+    return { ...newOrder, emailAlertSent: emailResult.sent };
   };
 
   const updateOrderStatus = async (orderId, estado) => {
@@ -853,6 +910,8 @@ export function StoreProvider({ children }) {
   const value = {
     storageMode,
     isFirebaseConfigured,
+    isEmailConfigured,
+    isOnline,
     organizationExistsInDb,
     authLoading,
     dataLoading,

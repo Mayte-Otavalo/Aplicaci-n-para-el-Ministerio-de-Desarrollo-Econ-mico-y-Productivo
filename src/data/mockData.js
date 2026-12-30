@@ -26,6 +26,7 @@ export const INITIAL_ORGANIZATION = {
   ],
   telefonoContacto: '099 031 2069',
   whatsappNumero: '593990312069',
+  correoNotificaciones: '',
   ubicacion: 'Sector Rural Villa Bonita — Retiro en finca y entregas locales coordinadas',
   horarioAtencion: 'Lunes a Sábado • 08:00 a 17:00',
   notaEntregaPago:

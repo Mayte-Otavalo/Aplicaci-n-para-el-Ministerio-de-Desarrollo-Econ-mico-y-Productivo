@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
@@ -14,6 +14,7 @@ import {
   Image as ImageIcon,
   LayoutDashboard,
   LogOut,
+  Mail,
   Menu,
   Package,
   Pencil,
@@ -26,11 +27,38 @@ import {
   X,
 } from 'lucide-react';
 import { BrandMark } from '../components/BrandMark';
-import { AdminProductsPanel } from '../components/AdminProductsPanel';
-import { AdminOrdersPanel } from '../components/AdminOrdersPanel';
-import { AdminQrPanel } from '../components/AdminQrPanel';
 import { useStore } from '../context/StoreContext';
 import { uploadProductImage } from '../services/imageUploadService';
+
+const AdminProductsPanel = lazy(() =>
+  import('../components/AdminProductsPanel').then((m) => ({
+    default: m.AdminProductsPanel,
+  }))
+);
+const AdminOrdersPanel = lazy(() =>
+  import('../components/AdminOrdersPanel').then((m) => ({
+    default: m.AdminOrdersPanel,
+  }))
+);
+const AdminQrPanel = lazy(() =>
+  import('../components/AdminQrPanel').then((m) => ({
+    default: m.AdminQrPanel,
+  }))
+);
+
+function TabLoadingSkeleton() {
+  return (
+    <div className="rounded-3xl bg-white border border-sand p-8 space-y-4 animate-pulse">
+      <div className="h-6 w-48 bg-parchment rounded-xl" />
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="h-24 bg-parchment rounded-2xl" />
+        <div className="h-24 bg-parchment rounded-2xl" />
+        <div className="h-24 bg-parchment rounded-2xl" />
+      </div>
+      <div className="h-40 bg-parchment rounded-2xl" />
+    </div>
+  );
+}
 
 const TABS = [
   { id: 'resumen', label: 'Resumen', icon: LayoutDashboard },
@@ -44,6 +72,7 @@ const TABS = [
 export function AdminDashboardPage() {
   const {
     isFirebaseConfigured,
+    isEmailConfigured,
     organizationExistsInDb,
     syncError,
     adminUser,
@@ -104,6 +133,7 @@ export function AdminDashboardPage() {
     historia: organization.historia || '',
     telefonoContacto: organization.telefonoContacto || '',
     whatsappNumero: organization.whatsappNumero || '',
+    correoNotificaciones: organization.correoNotificaciones || '',
     horarioAtencion: organization.horarioAtencion || '',
     ubicacion: organization.ubicacion || '',
     notaEntregaPago: organization.notaEntregaPago || '',
@@ -121,6 +151,7 @@ export function AdminDashboardPage() {
       historia: organization.historia || '',
       telefonoContacto: organization.telefonoContacto || '',
       whatsappNumero: organization.whatsappNumero || '',
+      correoNotificaciones: organization.correoNotificaciones || '',
       horarioAtencion: organization.horarioAtencion || '',
       ubicacion: organization.ubicacion || '',
       notaEntregaPago: organization.notaEntregaPago || '',
@@ -644,6 +675,22 @@ export function AdminDashboardPage() {
                     Descargar QR y Tarjeta
                   </button>
                 </div>
+
+                <div className="pt-3 border-t border-sand/70 flex flex-wrap items-center justify-between gap-2 text-xs text-earth">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Mail className="w-3.5 h-3.5 text-forest" />
+                    Alertas opcionales por correo (EmailJS $0):{' '}
+                    <strong
+                      className={
+                        isEmailConfigured ? 'text-forest' : 'text-cacao'
+                      }
+                    >
+                      {isEmailConfigured
+                        ? 'Activas'
+                        : 'Desactivadas (todos los pedidos igual se guardan aquí)'}
+                    </strong>
+                  </span>
+                </div>
               </div>
             </div>
           )}
@@ -838,6 +885,35 @@ export function AdminDashboardPage() {
                     className="w-full px-4 py-2.5 rounded-xl bg-linen border border-sand text-sm"
                   />
                 </div>
+              </div>
+
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                  <label className="block text-xs font-bold uppercase text-earth">
+                    Correo para alertas opcionales de pedidos (EmailJS $0)
+                  </label>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      isEmailConfigured
+                        ? 'bg-forest-soft text-forest'
+                        : 'bg-parchment text-earth'
+                    }`}
+                  >
+                    {isEmailConfigured ? 'EmailJS activo' : 'Opcional (.env)'}
+                  </span>
+                </div>
+                <input
+                  type="email"
+                  placeholder="Ej. pedidos@fincavillabonita.ec (opcional)"
+                  value={orgForm.correoNotificaciones}
+                  onChange={(e) =>
+                    setOrgForm((f) => ({
+                      ...f,
+                      correoNotificaciones: e.target.value,
+                    }))
+                  }
+                  className="w-full px-4 py-2.5 rounded-xl bg-linen border border-sand text-sm"
+                />
               </div>
 
               <div>
@@ -1273,17 +1349,23 @@ export function AdminDashboardPage() {
 
           {/* TAB: PRODUCTOS (SEMANA 3 — CRUD COMPLETO + FOTOS OPTIMIZADAS) */}
           {activeTab === 'productos' && (
-            <AdminProductsPanel onNotice={flashNotice} onError={flashError} />
+            <Suspense fallback={<TabLoadingSkeleton />}>
+              <AdminProductsPanel onNotice={flashNotice} onError={flashError} />
+            </Suspense>
           )}
 
           {/* TAB: PEDIDOS RECIBIDOS (SEMANA 4 — PASO 4.5) */}
           {activeTab === 'pedidos' && (
-            <AdminOrdersPanel onNotice={flashNotice} onError={flashError} />
+            <Suspense fallback={<TabLoadingSkeleton />}>
+              <AdminOrdersPanel onNotice={flashNotice} onError={flashError} />
+            </Suspense>
           )}
 
           {/* TAB: CÓDIGO QR Y ENLACE (SEMANA 5 — PASO 5.1 y 5.2 — REQ-05) */}
           {activeTab === 'qr' && (
-            <AdminQrPanel onNotice={flashNotice} onError={flashError} />
+            <Suspense fallback={<TabLoadingSkeleton />}>
+              <AdminQrPanel onNotice={flashNotice} onError={flashError} />
+            </Suspense>
           )}
         </main>
       </div>
