@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore } from '../context/StoreContext';
 
 export function BrandMark({ light = false, size = 'md' }) {
@@ -9,6 +9,11 @@ export function BrandMark({ light = false, size = 'md' }) {
   const titleSize = size === 'sm' ? 'text-base' : 'text-lg sm:text-xl';
 
   const logoUrl = organization?.logoUrl?.trim();
+
+  useEffect(() => {
+    setLogoError(false);
+  }, [logoUrl]);
+
   const showCustomLogo = Boolean(logoUrl && !logoError);
 
   return (

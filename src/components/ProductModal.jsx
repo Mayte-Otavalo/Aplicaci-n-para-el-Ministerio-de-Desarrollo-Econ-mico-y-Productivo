@@ -1,9 +1,25 @@
 import { useEffect, useState } from 'react';
-import { BookOpen, Minus, Plus, ShoppingBag, Sparkles, Store, X } from 'lucide-react';
+import {
+  AlertCircle,
+  BookOpen,
+  CheckCircle2,
+  Minus,
+  Plus,
+  ShoppingBag,
+  Sparkles,
+  Store,
+  X,
+} from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 
-export function ProductModal({ product, categoryName, onClose }) {
-  const { addToCart } = useStore();
+export function ProductModal({
+  product,
+  categoryName,
+  onClose,
+  onAdded,
+  onOpenCart,
+}) {
+  const { cart, addToCart } = useStore();
   const [quantity, setQuantity] = useState(1);
 
   useEffect(() => {
@@ -12,17 +28,28 @@ export function ProductModal({ product, categoryName, onClose }) {
 
   useEffect(() => {
     if (!product) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
     const handleKey = (e) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKey);
+    };
   }, [product, onClose]);
 
   if (!product) return null;
 
+  const existingInCart = cart.find((item) => item.productoId === product.id);
+  const qtyInCart = existingInCart ? existingInCart.cantidad : 0;
+
   const handleAdd = () => {
+    if (!product.disponible) return;
     addToCart(product, quantity);
+    if (onAdded) onAdded(product, quantity);
     onClose();
   };
 
@@ -41,11 +68,16 @@ export function ProductModal({ product, categoryName, onClose }) {
         {/* Imagen principal */}
         <div className="relative aspect-16/10 sm:aspect-16/9 w-full overflow-hidden bg-parchment">
           <img
-            src={product.imagenUrl}
+            src={product.imagenUrl || '/images/prod-cacao.jpg'}
             alt={product.nombre}
-            className="w-full h-full object-cover"
+            onError={(e) => {
+              e.currentTarget.src = '/images/prod-cacao.jpg';
+            }}
+            className={`w-full h-full object-cover ${
+              !product.disponible ? 'grayscale opacity-75' : ''
+            }`}
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-cacao/50 via-transparent to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-cacao/55 via-transparent to-transparent" />
 
           <button
             type="button"
@@ -58,12 +90,22 @@ export function ProductModal({ product, categoryName, onClose }) {
 
           <div className="absolute bottom-4 left-4 right-4 flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-forest text-white text-xs font-bold shadow-sm">
-              {categoryName}
+              {categoryName || 'Artesanal'}
             </span>
+            {product.destacado && product.disponible && (
+              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-terracotta text-white text-xs font-bold shadow-sm">
+                <Sparkles className="w-3.5 h-3.5" />
+                Destacado
+              </span>
+            )}
             {product.etiquetaArtesanal && (
               <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-honey-soft text-cacao text-xs font-bold shadow-sm">
-                <Sparkles className="w-3.5 h-3.5 text-honey" />
                 {product.etiquetaArtesanal}
+              </span>
+            )}
+            {!product.disponible && (
+              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-cacao/90 text-white text-xs font-bold shadow-sm">
+                Agotado temporalmente
               </span>
             )}
           </div>
@@ -88,10 +130,32 @@ export function ProductModal({ product, categoryName, onClose }) {
                 Precio referencial
               </span>
               <span className="text-3xl font-extrabold text-forest">
-                ${product.precio.toFixed(2)}
+                ${Number(product.precio || 0).toFixed(2)}
               </span>
             </div>
           </div>
+
+          {qtyInCart > 0 && (
+            <div className="rounded-2xl bg-forest-soft border border-forest/20 px-4 py-3 flex items-center justify-between gap-3 text-xs sm:text-sm">
+              <span className="inline-flex items-center gap-2 font-semibold text-forest">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                Ya tienes <strong>{qtyInCart}</strong>{' '}
+                {qtyInCart === 1 ? 'unidad' : 'unidades'} en tu pedido.
+              </span>
+              {onOpenCart && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenCart();
+                  }}
+                  className="shrink-0 font-bold text-forest underline hover:text-forest-light cursor-pointer"
+                >
+                  Ver carrito
+                </button>
+              )}
+            </div>
+          )}
 
           <p className="text-base text-cacao/90 leading-relaxed">
             {product.descripcion}
@@ -104,17 +168,27 @@ export function ProductModal({ product, categoryName, onClose }) {
               Historia de origen artesanal
             </div>
             <p className="text-sm text-earth leading-relaxed">
-              {product.historiaProducto}
+              {product.historiaProducto ||
+                'Elaborado artesanalmente en pequeños lotes con ingredientes seleccionados.'}
             </p>
           </div>
 
+          {/* Recordatorio sin pagos en línea */}
+          <div className="flex items-center gap-2 text-xs text-earth">
+            <AlertCircle className="w-4 h-4 text-terracotta shrink-0" />
+            <span>
+              Pedido sin pagos en línea: confirmas tu carrito y coordinamos entrega y pago directamente.
+            </span>
+          </div>
+
           {/* Controles de cantidad y agregar */}
-          <div className="pt-2 border-t border-sand flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <div className="pt-3 border-t border-sand flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
             <div className="flex items-center justify-between sm:justify-center gap-4 px-4 py-2.5 rounded-2xl bg-white border border-sand">
               <button
                 type="button"
+                disabled={!product.disponible || quantity <= 1}
                 onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                className="w-9 h-9 rounded-xl bg-parchment text-cacao flex items-center justify-center hover:bg-sand transition-colors cursor-pointer"
+                className="w-9 h-9 rounded-xl bg-parchment text-cacao flex items-center justify-center hover:bg-sand disabled:opacity-40 transition-colors cursor-pointer"
                 aria-label="Disminuir cantidad"
               >
                 <Minus className="w-4 h-4" />
@@ -124,8 +198,9 @@ export function ProductModal({ product, categoryName, onClose }) {
               </span>
               <button
                 type="button"
-                onClick={() => setQuantity((q) => q + 1)}
-                className="w-9 h-9 rounded-xl bg-parchment text-cacao flex items-center justify-center hover:bg-sand transition-colors cursor-pointer"
+                disabled={!product.disponible || quantity >= 99}
+                onClick={() => setQuantity((q) => Math.min(99, q + 1))}
+                className="w-9 h-9 rounded-xl bg-parchment text-cacao flex items-center justify-center hover:bg-sand disabled:opacity-40 transition-colors cursor-pointer"
                 aria-label="Aumentar cantidad"
               >
                 <Plus className="w-4 h-4" />
@@ -140,7 +215,9 @@ export function ProductModal({ product, categoryName, onClose }) {
             >
               <ShoppingBag className="w-5 h-5" />
               {product.disponible
-                ? `Agregar al carrito • $${(product.precio * quantity).toFixed(2)}`
+                ? `${qtyInCart > 0 ? 'Sumar' : 'Agregar'} al pedido • $${(
+                    Number(product.precio || 0) * quantity
+                  ).toFixed(2)}`
                 : 'Producto agotado temporalmente'}
             </button>
           </div>

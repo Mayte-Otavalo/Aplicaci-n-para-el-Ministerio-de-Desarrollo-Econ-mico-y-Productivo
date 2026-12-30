@@ -230,6 +230,11 @@ export async function updateOrderStatusDoc(orderId, estado) {
   await updateDoc(doc(firestore, COLLECTIONS.ORDERS, orderId), { estado });
 }
 
+export async function deleteOrderDoc(orderId) {
+  const firestore = requireDb();
+  await deleteDoc(doc(firestore, COLLECTIONS.ORDERS, orderId));
+}
+
 export async function seedInitialFirestoreData({
   organization,
   categories,

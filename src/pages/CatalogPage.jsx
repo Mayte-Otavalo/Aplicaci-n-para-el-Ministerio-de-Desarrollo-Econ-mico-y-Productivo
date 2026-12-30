@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   BookOpen,
+  CheckCircle2,
   Clock,
   HeartHandshake,
   Leaf,
@@ -15,7 +16,9 @@ import {
   ShieldCheck,
   ShoppingBag,
   Sparkles,
+  Star,
   Store,
+  X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { CatalogHeader } from '../components/CatalogHeader';
@@ -36,58 +39,126 @@ export function CatalogPage() {
     updateCartQuantity,
   } = useStore();
 
-  const [activeCategory, setActiveCategory] = useState('all');
+  const [activeCategory, setActiveCategory] = useState('all'); // 'all' | 'featured' | categoryId
+  const [onlyAvailable, setOnlyAvailable] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [cartOpen, setCartOpen] = useState(false);
+  const [toast, setToast] = useState(null);
+  const toastTimerRef = useRef(null);
 
   const activeCategories = useMemo(
     () =>
       categories
         .filter((c) => c.activa)
-        .sort((a, b) => a.orden - b.orden),
+        .sort((a, b) => (Number(a.orden) || 0) - (Number(b.orden) || 0)),
     [categories]
   );
+
+  // Si una categoría activa se oculta o elimina desde el panel admin, volver a "Todos"
+  useEffect(() => {
+    if (
+      activeCategory !== 'all' &&
+      activeCategory !== 'featured' &&
+      !activeCategories.some((c) => c.id === activeCategory)
+    ) {
+      setActiveCategory('all');
+    }
+  }, [activeCategory, activeCategories]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const categoryMap = useMemo(() => {
     const map = {};
     categories.forEach((c) => {
-      map[c.id] = c.nombre;
+      map[c.id] = c;
     });
     return map;
   }, [categories]);
 
+  const visibleCatalogProducts = useMemo(() => {
+    const activeCatSet = new Set(activeCategories.map((c) => c.id));
+    return products.filter((prod) => activeCatSet.has(prod.categoriaId));
+  }, [products, activeCategories]);
+
+  const featuredCount = useMemo(
+    () =>
+      visibleCatalogProducts.filter((prod) => prod.destacado && prod.disponible)
+        .length,
+    [visibleCatalogProducts]
+  );
+
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return products.filter((prod) => {
-      const catIsActive = activeCategories.some((c) => c.id === prod.categoriaId);
-      if (!catIsActive) return false;
+    return visibleCatalogProducts.filter((prod) => {
+      if (onlyAvailable && !prod.disponible) return false;
+
       const matchesCat =
-        activeCategory === 'all' || prod.categoriaId === activeCategory;
+        activeCategory === 'all'
+          ? true
+          : activeCategory === 'featured'
+          ? Boolean(prod.destacado)
+          : prod.categoriaId === activeCategory;
+
       const matchesSearch =
         !q ||
-        prod.nombre.toLowerCase().includes(q) ||
-        prod.descripcion.toLowerCase().includes(q) ||
-        (prod.etiquetaArtesanal || '').toLowerCase().includes(q);
+        (prod.nombre || '').toLowerCase().includes(q) ||
+        (prod.descripcion || '').toLowerCase().includes(q) ||
+        (prod.unidad || '').toLowerCase().includes(q) ||
+        (prod.etiquetaArtesanal || '').toLowerCase().includes(q) ||
+        (categoryMap[prod.categoriaId]?.nombre || '').toLowerCase().includes(q);
+
       return matchesCat && matchesSearch;
     });
-  }, [products, activeCategories, activeCategory, searchQuery]);
+  }, [
+    visibleCatalogProducts,
+    onlyAvailable,
+    activeCategory,
+    searchQuery,
+    categoryMap,
+  ]);
 
   const getItemQuantity = (productId) => {
     const found = cart.find((i) => i.productoId === productId);
     return found ? found.cantidad : 0;
   };
 
+  const triggerAddedToast = (product, qty = 1) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToast({
+      productName: product.nombre,
+      qty,
+    });
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+    }, 2800);
+  };
+
+  const handleQuickAdd = (product) => {
+    if (!product.disponible) return;
+    addToCart(product, 1);
+    triggerAddedToast(product, 1);
+  };
+
+  const currentCategoryObj =
+    activeCategory !== 'all' && activeCategory !== 'featured'
+      ? categoryMap[activeCategory]
+      : null;
+
   return (
     <div className="min-h-screen flex flex-col bg-linen artisan-grain">
       <CatalogHeader onOpenCart={() => setCartOpen(true)} />
 
-      {/* HERO ARTESANAL */}
+      {/* HERO ARTESANAL — PORTADA E IDENTIDAD PÚBLICA (PASO 4.1) */}
       <section className="relative overflow-hidden bg-forest text-white">
         <div className="absolute inset-0">
           <img
             src="/images/hero-finca.jpg"
-            alt="Mesa artesanal de Finca Villa Bonita"
+            alt={`Mesa artesanal de ${organization.nombre}`}
             className="w-full h-full object-cover object-center opacity-50"
           />
           <div className="absolute inset-0 bg-gradient-to-r from-forest via-forest/88 to-forest/45" />
@@ -141,16 +212,22 @@ export function CatalogPage() {
         </div>
       </section>
 
-      {/* BARRA TÁCTIL DE CATEGORÍAS ESTILO AUTOSERVICIO (REQ-01) */}
+      {/* BARRA TÁCTIL DE CATEGORÍAS ESTILO AUTOSERVICIO / KIOSCO (PASO 4.2 — REQ-01) */}
       <section
         id="catalogo-productos"
         className="sticky top-18 z-30 bg-linen/95 backdrop-blur-md border-b border-sand shadow-2xs"
       >
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+            <div
+              role="tablist"
+              aria-label="Categorías del catálogo"
+              className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5"
+            >
               <button
                 type="button"
+                role="tab"
+                aria-selected={activeCategory === 'all'}
                 onClick={() => setActiveCategory('all')}
                 className={`shrink-0 px-5 py-2.5 rounded-2xl text-sm font-bold transition-all cursor-pointer ${
                   activeCategory === 'all'
@@ -158,11 +235,44 @@ export function CatalogPage() {
                     : 'bg-white text-cacao border border-sand hover:bg-parchment'
                 }`}
               >
-                Todos ({products.filter((p) => activeCategories.some((c) => c.id === p.categoriaId)).length})
+                Todos{' '}
+                <span
+                  className={`ml-1 text-xs ${
+                    activeCategory === 'all' ? 'text-linen/80' : 'text-earth'
+                  }`}
+                >
+                  ({visibleCatalogProducts.length})
+                </span>
               </button>
 
+              {featuredCount > 0 && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeCategory === 'featured'}
+                  onClick={() => setActiveCategory('featured')}
+                  className={`shrink-0 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl text-sm font-bold transition-all cursor-pointer ${
+                    activeCategory === 'featured'
+                      ? 'bg-terracotta text-white shadow-sm'
+                      : 'bg-honey-soft text-cacao border border-honey/40 hover:bg-honey/20'
+                  }`}
+                >
+                  <Star className="w-3.5 h-3.5 fill-current" />
+                  Destacados
+                  <span
+                    className={`text-xs ${
+                      activeCategory === 'featured'
+                        ? 'text-white/85'
+                        : 'text-earth'
+                    }`}
+                  >
+                    ({featuredCount})
+                  </span>
+                </button>
+              )}
+
               {activeCategories.map((cat) => {
-                const count = products.filter(
+                const count = visibleCatalogProducts.filter(
                   (p) => p.categoriaId === cat.id
                 ).length;
                 const isSelected = activeCategory === cat.id;
@@ -170,6 +280,8 @@ export function CatalogPage() {
                   <button
                     key={cat.id}
                     type="button"
+                    role="tab"
+                    aria-selected={isSelected}
                     onClick={() => setActiveCategory(cat.id)}
                     className={`shrink-0 px-5 py-2.5 rounded-2xl text-sm font-bold transition-all cursor-pointer ${
                       isSelected
@@ -191,14 +303,25 @@ export function CatalogPage() {
             </div>
 
             <div className="relative sm:w-64 shrink-0">
-              <Search className="w-4 h-4 text-earth absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-earth absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Buscar producto artesanal..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-white border border-sand text-sm text-cacao placeholder:text-earth/70 focus:outline-none focus:ring-2 focus:ring-forest/25 focus:border-forest"
+                aria-label="Buscar producto artesanal"
+                className="w-full pl-10 pr-9 py-2.5 rounded-2xl bg-white border border-sand text-sm text-cacao placeholder:text-earth/70 focus:outline-none focus:ring-2 focus:ring-forest/25 focus:border-forest"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-earth hover:bg-parchment cursor-pointer"
+                  aria-label="Limpiar búsqueda"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -206,7 +329,7 @@ export function CatalogPage() {
 
       {/* CUADRÍCULA DE PRODUCTOS ESTILO KIOSCO (REQ-01, REQ-02) */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-10">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-terracotta">
               Selección rápida estilo autoservicio
@@ -214,17 +337,37 @@ export function CatalogPage() {
             <h2 className="text-2xl sm:text-3xl font-display font-bold text-cacao mt-0.5">
               {activeCategory === 'all'
                 ? 'Todos los productos artesanales'
-                : categoryMap[activeCategory]}
+                : activeCategory === 'featured'
+                ? 'Recomendados de la finca'
+                : currentCategoryObj?.nombre}
             </h2>
+            {currentCategoryObj?.descripcionCorta && (
+              <p className="text-sm text-earth mt-1">
+                {currentCategoryObj.descripcionCorta}
+              </p>
+            )}
           </div>
-          <p className="text-sm text-earth">
-            Toca cualquier producto para leer su historia de origen.
-          </p>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-sand text-xs font-bold text-cacao cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={onlyAvailable}
+                onChange={(e) => setOnlyAvailable(e.target.checked)}
+                className="w-4 h-4 accent-forest rounded"
+              />
+              Solo disponibles
+            </label>
+            <span className="text-xs font-semibold text-earth">
+              {filteredProducts.length}{' '}
+              {filteredProducts.length === 1 ? 'producto' : 'productos'}
+            </span>
+          </div>
         </div>
 
         {dataLoading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {[1, 2, 3].map((n) => (
+            {[1, 2, 3, 4, 5, 6].map((n) => (
               <div
                 key={n}
                 className="rounded-3xl bg-white border border-sand overflow-hidden animate-pulse"
@@ -244,15 +387,16 @@ export function CatalogPage() {
               No encontramos productos con ese filtro
             </p>
             <p className="text-sm text-earth">
-              Prueba seleccionando otra categoría o limpiando el texto de búsqueda.
+              Prueba seleccionando otra categoría o limpiando los filtros de búsqueda.
             </p>
             <button
               type="button"
               onClick={() => {
                 setActiveCategory('all');
                 setSearchQuery('');
+                setOnlyAvailable(false);
               }}
-              className="mt-2 px-5 py-2.5 rounded-2xl bg-forest text-white text-sm font-bold cursor-pointer"
+              className="mt-2 px-5 py-2.5 rounded-2xl bg-forest hover:bg-forest-light text-white text-sm font-bold cursor-pointer"
             >
               Ver todo el catálogo
             </button>
@@ -261,12 +405,17 @@ export function CatalogPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredProducts.map((product) => {
               const qtyInCart = getItemQuantity(product.id);
-              const catName = categoryMap[product.categoriaId] || 'Artesanal';
+              const catName =
+                categoryMap[product.categoriaId]?.nombre || 'Artesanal';
 
               return (
                 <article
                   key={product.id}
-                  className="group flex flex-col bg-white rounded-3xl border border-sand overflow-hidden shadow-xs hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200"
+                  className={`group flex flex-col bg-white rounded-3xl border overflow-hidden shadow-xs hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 ${
+                    qtyInCart > 0
+                      ? 'border-forest/45 ring-2 ring-forest/10'
+                      : 'border-sand'
+                  }`}
                 >
                   {/* Fotografía clickeable */}
                   <button
@@ -275,27 +424,50 @@ export function CatalogPage() {
                     className="relative aspect-square w-full overflow-hidden bg-parchment text-left cursor-pointer focus:outline-none"
                   >
                     <img
-                      src={product.imagenUrl}
+                      src={product.imagenUrl || '/images/prod-cacao.jpg'}
                       alt={product.nombre}
                       loading="lazy"
+                      onError={(e) => {
+                        e.currentTarget.src = '/images/prod-cacao.jpg';
+                      }}
                       className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ${
                         !product.disponible ? 'grayscale opacity-70' : ''
                       }`}
                     />
-                    <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
+                    <div className="absolute top-3 left-3 right-3 flex items-start justify-between gap-2">
                       <span className="px-3 py-1 rounded-full bg-white/92 backdrop-blur-xs text-forest text-[11px] font-bold shadow-xs">
                         {catName}
                       </span>
-                      {!product.disponible ? (
-                        <span className="px-3 py-1 rounded-full bg-cacao/85 text-white text-[11px] font-bold">
-                          Agotado
-                        </span>
-                      ) : product.etiquetaArtesanal ? (
-                        <span className="px-2.5 py-1 rounded-full bg-honey-soft/95 text-cacao text-[11px] font-bold shadow-xs">
-                          {product.etiquetaArtesanal}
-                        </span>
-                      ) : null}
+
+                      <div className="flex flex-col items-end gap-1.5">
+                        {!product.disponible ? (
+                          <span className="px-3 py-1 rounded-full bg-cacao/85 text-white text-[11px] font-bold">
+                            Agotado
+                          </span>
+                        ) : (
+                          <>
+                            {product.destacado && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-terracotta text-white text-[10px] font-bold shadow-xs">
+                                <Star className="w-3 h-3 fill-current" />
+                                Destacado
+                              </span>
+                            )}
+                            {product.etiquetaArtesanal && (
+                              <span className="px-2.5 py-1 rounded-full bg-honey-soft/95 text-cacao text-[11px] font-bold shadow-xs">
+                                {product.etiquetaArtesanal}
+                              </span>
+                            )}
+                          </>
+                        )}
+                      </div>
                     </div>
+
+                    {qtyInCart > 0 && (
+                      <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-forest text-white text-xs font-extrabold shadow-md">
+                        <ShoppingBag className="w-3.5 h-3.5" />
+                        {qtyInCart} en tu pedido
+                      </span>
+                    )}
                   </button>
 
                   {/* Información de tarjeta */}
@@ -329,7 +501,7 @@ export function CatalogPage() {
                           Precio
                         </span>
                         <span className="text-2xl font-extrabold text-forest">
-                          ${product.precio.toFixed(2)}
+                          ${Number(product.precio || 0).toFixed(2)}
                         </span>
                       </div>
 
@@ -362,7 +534,7 @@ export function CatalogPage() {
                       ) : (
                         <button
                           type="button"
-                          onClick={() => addToCart(product, 1)}
+                          onClick={() => handleQuickAdd(product)}
                           className="inline-flex items-center gap-1.5 px-5 py-3 rounded-2xl bg-terracotta hover:bg-terracotta-dark text-white font-bold text-sm shadow-sm active:scale-[0.97] transition-all cursor-pointer"
                         >
                           <Plus className="w-4 h-4" />
@@ -472,7 +644,7 @@ export function CatalogPage() {
       </section>
 
       {/* PIE DE PÁGINA */}
-      <footer className="bg-forest text-linen/90 py-10 pb-24 sm:pb-10">
+      <footer className="bg-forest text-linen/90 py-10 pb-28 sm:pb-12">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
           <div className="space-y-2">
             <BrandMark light size="sm" />
@@ -487,7 +659,7 @@ export function CatalogPage() {
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors"
             >
               <Palette className="w-3.5 h-3.5 text-honey" />
-              Guía de Diseño & Paleta (Semana 1)
+              Guía de Diseño & Paleta
             </Link>
             <Link
               to="/admin"
@@ -500,7 +672,35 @@ export function CatalogPage() {
         </div>
       </footer>
 
-      {/* BARRA FLOTANTE INFERIOR DE CARRITO EN MÓVIL (ESTILO KIOSCO) */}
+      {/* TOAST DE CONFIRMACIÓN AL AGREGAR PRODUCTO */}
+      {toast && !cartOpen && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-22 sm:bottom-22 left-4 right-4 sm:left-auto sm:right-6 z-40 sm:max-w-sm"
+        >
+          <div className="rounded-2xl bg-forest text-white px-4 py-3 shadow-xl border border-white/15 flex items-center justify-between gap-3">
+            <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold min-w-0">
+              <CheckCircle2 className="w-4 h-4 text-honey shrink-0" />
+              <span className="truncate">
+                +{toast.qty} {toast.productName}
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setToast(null);
+                setCartOpen(true);
+              }}
+              className="shrink-0 text-xs font-extrabold text-honey-soft underline hover:text-white cursor-pointer"
+            >
+              Ver pedido
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* BARRA FLOTANTE INFERIOR DE CARRITO (ESTILO KIOSCO — REQ-04) */}
       {cartCount > 0 && (
         <div className="fixed bottom-4 left-4 right-4 z-40 sm:left-auto sm:right-6 sm:w-auto">
           <button
@@ -522,16 +722,20 @@ export function CatalogPage() {
         </div>
       )}
 
-      {/* MODAL DETALLE DE PRODUCTO */}
+      {/* MODAL DETALLE DE PRODUCTO (PASO 4.3) */}
       <ProductModal
         product={selectedProduct}
         categoryName={
-          selectedProduct ? categoryMap[selectedProduct.categoriaId] : ''
+          selectedProduct
+            ? categoryMap[selectedProduct.categoriaId]?.nombre || ''
+            : ''
         }
         onClose={() => setSelectedProduct(null)}
+        onAdded={(prod, qty) => triggerAddedToast(prod, qty)}
+        onOpenCart={() => setCartOpen(true)}
       />
 
-      {/* DRAWER CARRITO */}
+      {/* DRAWER CARRITO DE COMPRAS SIN PAGOS (PASO 4.4) */}
       <CartDrawer open={cartOpen} onClose={() => setCartOpen(false)} />
     </div>
   );

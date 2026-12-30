@@ -14,7 +14,15 @@ Aplicación web responsive (*mobile-first*) de catálogo digital estilo autoserv
 | **Pagos dentro de la app** | **No incluidos** (exclusión explícita en la Fase 1) |
 | **Modalidad y dedicación** | 100% online / remota — 4 horas diarias en horario laboral, reuniones semanales |
 | **Hitos clave** | Validación de horas al **31 de enero** • Cierre aproximado al **28 de febrero de 2027** |
-| **Estado actual** | Avance Semana 3 — Gestión integral de Productos (CRUD), fotografía optimizada (< 200 KB) y lote piloto de 9 productos |
+| **Estado actual** | Avance Semana 4 — Catálogo público estilo autoservicio, carrito persistente sin pagos y módulo Pedidos Recibidos en tiempo real |
+
+## Avance Semana 4 (Completado)
+
+- **Catálogo público estilo autoservicio (`src/pages/CatalogPage.jsx`, `src/components/CatalogHeader.jsx`):** barra táctil fija de categorías con contadores, pestaña rápida *Destacados*, filtro *Solo disponibles*, buscador instantáneo, aviso flotante (*toast*) al agregar y botón de carrito con subtotal en vivo (REQ-01, REQ-02).
+- **Ficha de producto e historia (`src/components/ProductModal.jsx`):** vista ampliada con historia de origen (REQ-03), aviso de unidades ya presentes en el carrito y controles táctiles accesibles.
+- **Carrito persistente sin pagos (`src/components/CartDrawer.jsx`, `src/context/StoreContext.jsx`):** persistencia en `localStorage` sincronizada con disponibilidad y precios en tiempo real, retiro rápido de productos agotados, validaciones alineadas a `firestore.rules`, código de referencia copiable (`FVB-XXXX`) y enlace opcional a WhatsApp normalizado (`src/utils/whatsapp.js`) (REQ-04).
+- **Bandeja administrativa de Pedidos Recibidos (`src/components/AdminOrdersPanel.jsx`):** métricas en vivo (*Nuevos*, *En revisión*, *Atendidos* y *Total referencial*), búsqueda y filtros por estado/modalidad, flujo de atención en 1 toque (`Nuevo → En revisión → Atendido`), contacto directo por WhatsApp con mensaje prellenado, copia de resumen y limpieza segura de pedidos de prueba (REQ-06).
+- **Guía de demostración Semana 4:** [`docs/guia-semana-4-flujo-pedidos.md`](docs/guia-semana-4-flujo-pedidos.md).
 
 ## Avance Semana 3 (Completado)
 
@@ -68,7 +76,8 @@ Luego abre la URL local que muestre Vite (por ejemplo `http://localhost:5173/cat
 │   ├── requerimientos-y-alcance.md                      # Resumen de requerimientos, módulos y cronograma
 │   ├── costos-e-infraestructura.md                      # Análisis de costos y arquitectura gratuita ($0)
 │   ├── guia-semana-2-firebase.md                        # Guía paso a paso de Firebase Auth + Firestore ($0)
-│   └── guia-semana-3-cloudinary.md                      # Guía paso a paso de Cloudinary Free + compresión < 200 KB
+│   ├── guia-semana-3-cloudinary.md                      # Guía paso a paso de Cloudinary Free + compresión < 200 KB
+│   └── guia-semana-4-flujo-pedidos.md                   # Guía de flujo comprador → administrador (Semana 4)
 ├── firestore.rules                                      # Reglas de seguridad de Cloud Firestore (Paso 2.2)
 ├── firestore.indexes.json                               # Índices de Cloud Firestore
 ├── Hoja_de_Ruta_Proyecto_Gratuita_Finca_Villa_Bonita.docx

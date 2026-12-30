@@ -1,7 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
+  Check,
   CheckCircle2,
+  Clock,
+  Copy,
   MessageCircle,
   Minus,
   Plus,
@@ -10,20 +14,26 @@ import {
   X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { buildBuyerOrderWhatsAppUrl } from '../utils/whatsapp';
 
 export function CartDrawer({ open, onClose }) {
   const {
     cart,
+    unavailableCartItems,
     cartCount,
     cartSubtotal,
     organization,
     updateCartQuantity,
     removeFromCart,
+    removeUnavailableCartItems,
+    clearCart,
     submitOrder,
   } = useStore();
 
   const [step, setStep] = useState('cart'); // 'cart' | 'form' | 'success'
   const [confirmedOrder, setConfirmedOrder] = useState(null);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
   const [form, setForm] = useState({
     clienteNombre: '',
     clienteTelefono: '',
@@ -33,23 +43,90 @@ export function CartDrawer({ open, onClose }) {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  // Si el carrito se vacía estando en el formulario, regresar a la vista inicial
+  useEffect(() => {
+    if (cart.length === 0 && step === 'form') {
+      setStep('cart');
+      setError('');
+    }
+  }, [cart.length, step]);
+
+  // Bloquear scroll del fondo y cerrar con Escape
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        handleClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open, step]);
+
   if (!open) return null;
 
-  const handleClose = () => {
+  const hasUnavailable = unavailableCartItems.length > 0;
+  const availableItemsCount = cart.filter((i) => i.disponible !== false).length;
+
+  function handleClose() {
     setError('');
+    setConfirmClear(false);
+    setCopiedCode(false);
     if (step === 'success') {
       setStep('cart');
       setConfirmedOrder(null);
     }
     onClose();
+  }
+
+  const handleCopyCode = () => {
+    if (!confirmedOrder?.codigoPedido) return;
+    navigator.clipboard?.writeText(confirmedOrder.codigoPedido);
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 2000);
+  };
+
+  const handleProceedToForm = () => {
+    if (hasUnavailable) {
+      setError(
+        'Retira primero los productos marcados como no disponibles antes de continuar.'
+      );
+      return;
+    }
+    setError('');
+    setConfirmClear(false);
+    setStep('form');
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.clienteNombre.trim() || !form.clienteTelefono.trim()) {
-      setError('Por favor ingresa tu nombre y número de teléfono o WhatsApp.');
+    const cleanName = form.clienteNombre.trim();
+    const cleanPhone = form.clienteTelefono.trim();
+    const phoneDigits = cleanPhone.replace(/\D/g, '');
+
+    if (cleanName.length < 2) {
+      setError('Por favor ingresa tu nombre completo (mínimo 2 letras).');
       return;
     }
+    if (phoneDigits.length < 7 || cleanPhone.length > 30) {
+      setError(
+        'Ingresa un teléfono o WhatsApp válido (mínimo 7 dígitos, ej. 099 123 4567).'
+      );
+      return;
+    }
+    if (hasUnavailable) {
+      setError(
+        'Uno o más productos de tu carrito ya no están disponibles. Vuelve al carrito para retirarlos.'
+      );
+      return;
+    }
+
     setError('');
     setSubmitting(true);
     try {
@@ -72,24 +149,9 @@ export function CartDrawer({ open, onClose }) {
     }
   };
 
-  const buildWhatsAppLink = (order) => {
-    const lines = [
-      `Hola ${organization.nombre}, acabo de registrar mi pedido ${order.codigoPedido}:`,
-      ...order.items.map(
-        (i) => `• ${i.cantidad}x ${i.nombre} ($${(i.precio * i.cantidad).toFixed(2)})`
-      ),
-      `Total referencial: $${order.subtotalReferencial.toFixed(2)}`,
-      `Nombre: ${order.clienteNombre}`,
-      `Modalidad: ${order.modalidadEntrega}`,
-      order.direccionONota ? `Nota: ${order.direccionONota}` : '',
-    ]
-      .filter(Boolean)
-      .join('\n');
-
-    return `https://wa.me/${organization.whatsappNumero}?text=${encodeURIComponent(
-      lines
-    )}`;
-  };
+  const buyerWhatsAppUrl = confirmedOrder
+    ? buildBuyerOrderWhatsAppUrl(confirmedOrder, organization)
+    : '';
 
   return (
     <div
@@ -120,7 +182,7 @@ export function CartDrawer({ open, onClose }) {
               <p className="text-xs text-earth">
                 {step === 'success'
                   ? 'Sin pagos en línea'
-                  : `${cartCount} ${cartCount === 1 ? 'producto' : 'productos'} seleccionados`}
+                  : `${cartCount} ${cartCount === 1 ? 'unidad' : 'unidades'} en tu selección`}
               </p>
             </div>
           </div>
@@ -138,16 +200,36 @@ export function CartDrawer({ open, onClose }) {
         {/* Contenido */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {step === 'success' && confirmedOrder ? (
-            <div className="space-y-5 py-3">
+            <div className="space-y-5 py-2">
               <div className="rounded-3xl bg-forest-soft border border-forest/20 p-6 text-center space-y-3">
                 <CheckCircle2 className="w-12 h-12 text-forest mx-auto" />
                 <div>
                   <p className="text-xs font-bold uppercase tracking-wider text-forest">
                     Código de referencia
                   </p>
-                  <p className="text-3xl font-display font-bold text-forest mt-0.5">
-                    {confirmedOrder.codigoPedido}
-                  </p>
+                  <div className="mt-1 inline-flex items-center gap-2">
+                    <p className="text-3xl font-display font-bold text-forest">
+                      {confirmedOrder.codigoPedido}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleCopyCode}
+                      className="p-2 rounded-xl bg-white/80 hover:bg-white text-forest border border-forest/15 cursor-pointer"
+                      title="Copiar código de pedido"
+                      aria-label="Copiar código de pedido"
+                    >
+                      {copiedCode ? (
+                        <Check className="w-4 h-4" />
+                      ) : (
+                        <Copy className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                  {copiedCode && (
+                    <p className="text-[11px] font-bold text-forest mt-1">
+                      Código copiado al portapapeles
+                    </p>
+                  )}
                 </div>
                 <p className="text-sm text-cacao/85 leading-relaxed">
                   Tu pedido fue registrado correctamente en el panel de{' '}
@@ -157,7 +239,14 @@ export function CartDrawer({ open, onClose }) {
               </div>
 
               <div className="rounded-2xl bg-white border border-sand p-4 space-y-2.5">
-                <h3 className="text-sm font-bold text-cacao">Resumen del pedido</h3>
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-cacao">
+                    Resumen del pedido
+                  </h3>
+                  <span className="text-[11px] font-semibold text-earth">
+                    {confirmedOrder.modalidadEntrega}
+                  </span>
+                </div>
                 <ul className="divide-y divide-sand/60 text-sm">
                   {confirmedOrder.items.map((item) => (
                     <li
@@ -168,7 +257,7 @@ export function CartDrawer({ open, onClose }) {
                         <strong>{item.cantidad}×</strong> {item.nombre}
                       </span>
                       <span className="font-semibold text-forest">
-                        ${(item.precio * item.cantidad).toFixed(2)}
+                        ${(Number(item.precio) * item.cantidad).toFixed(2)}
                       </span>
                     </li>
                   ))}
@@ -176,20 +265,36 @@ export function CartDrawer({ open, onClose }) {
                 <div className="pt-2 border-t border-sand flex items-center justify-between font-bold">
                   <span className="text-earth text-sm">Total referencial</span>
                   <span className="text-lg text-forest">
-                    ${confirmedOrder.subtotalReferencial.toFixed(2)}
+                    ${Number(confirmedOrder.subtotalReferencial).toFixed(2)}
                   </span>
                 </div>
               </div>
 
-              <a
-                href={buildWhatsAppLink(confirmedOrder)}
-                target="_blank"
-                rel="noreferrer"
-                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-forest hover:bg-forest-light text-white font-bold text-sm shadow-sm transition-colors"
-              >
-                <MessageCircle className="w-4 h-4" />
-                Enviar copia por WhatsApp (opcional)
-              </a>
+              {organization.horarioAtencion && (
+                <div className="rounded-2xl bg-parchment border border-sand p-3.5 flex items-start gap-2.5 text-xs text-earth">
+                  <Clock className="w-4 h-4 text-terracotta shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-bold text-cacao">
+                      Horario de atención: {organization.horarioAtencion}
+                    </p>
+                    <p className="mt-0.5">
+                      Contacto directo: {organization.telefonoContacto}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {buyerWhatsAppUrl && (
+                <a
+                  href={buyerWhatsAppUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-forest hover:bg-forest-light text-white font-bold text-sm shadow-sm transition-colors"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  Enviar copia por WhatsApp (opcional)
+                </a>
+              )}
 
               <button
                 type="button"
@@ -228,72 +333,202 @@ export function CartDrawer({ open, onClose }) {
                 </p>
               </div>
 
-              <div className="space-y-3">
-                {cart.map((item) => (
-                  <div
-                    key={item.productoId}
-                    className="flex gap-3 p-3 rounded-2xl bg-white border border-sand"
-                  >
-                    <img
-                      src={item.imagenUrl}
-                      alt={item.nombre}
-                      className="w-18 h-18 rounded-xl object-cover shrink-0 bg-parchment"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-start justify-between gap-2">
-                        <h4 className="font-bold text-sm text-cacao leading-snug line-clamp-2">
-                          {item.nombre}
-                        </h4>
-                        <button
-                          type="button"
-                          onClick={() => removeFromCart(item.productoId)}
-                          className="text-earth hover:text-terracotta p-1 cursor-pointer"
-                          aria-label={`Eliminar ${item.nombre}`}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                      <p className="text-xs text-earth mt-0.5">{item.unidad}</p>
-                      <div className="mt-2.5 flex items-center justify-between">
-                        <div className="inline-flex items-center gap-2 bg-parchment rounded-xl p-1">
-                          <button
-                            type="button"
-                            onClick={() => updateCartQuantity(item.productoId, -1)}
-                            className="w-7 h-7 rounded-lg bg-white text-cacao flex items-center justify-center shadow-2xs cursor-pointer"
-                            aria-label="Restar"
-                          >
-                            <Minus className="w-3.5 h-3.5" />
-                          </button>
-                          <span className="w-6 text-center text-sm font-bold">
-                            {item.cantidad}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => updateCartQuantity(item.productoId, 1)}
-                            className="w-7 h-7 rounded-lg bg-white text-cacao flex items-center justify-center shadow-2xs cursor-pointer"
-                            aria-label="Sumar"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-
-                        <span className="font-extrabold text-forest text-sm">
-                          ${(item.precio * item.cantidad).toFixed(2)}
-                        </span>
-                      </div>
-                    </div>
+              {hasUnavailable && (
+                <div className="rounded-2xl bg-terracotta-soft border border-terracotta/35 p-3.5 space-y-2.5">
+                  <div className="flex items-start gap-2 text-xs text-terracotta-dark font-semibold">
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>
+                      {unavailableCartItems.length === 1
+                        ? '1 producto de tu carrito dejó de estar disponible.'
+                        : `${unavailableCartItems.length} productos de tu carrito dejaron de estar disponibles.`}
+                    </span>
                   </div>
-                ))}
-              </div>
-            </>
-          ) : (
-            <form id="order-confirm-form" onSubmit={handleSubmit} className="space-y-4">
-              <div className="rounded-2xl bg-honey-soft border border-honey/35 p-3.5 text-xs text-cacao leading-relaxed">
-                <strong>Importante:</strong> No se realiza ningún cobro en esta pantalla. Solo registramos tus datos para coordinar la entrega y el pago directamente con {organization.nombre}.
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      removeUnavailableCartItems();
+                      setError('');
+                    }}
+                    className="w-full py-2 rounded-xl bg-terracotta text-white text-xs font-bold hover:bg-terracotta-dark cursor-pointer"
+                  >
+                    Retirar productos no disponibles
+                  </button>
+                </div>
+              )}
 
               {error && (
                 <div className="rounded-xl bg-terracotta-soft border border-terracotta/30 px-3.5 py-2.5 text-xs font-semibold text-terracotta-dark">
+                  {error}
+                </div>
+              )}
+
+              <div className="flex items-center justify-between px-0.5">
+                <span className="text-xs font-bold uppercase tracking-wider text-earth">
+                  Productos seleccionados ({cart.length})
+                </span>
+                {confirmClear ? (
+                  <span className="inline-flex items-center gap-2 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearCart();
+                        setConfirmClear(false);
+                        setError('');
+                      }}
+                      className="font-bold text-terracotta-dark underline cursor-pointer"
+                    >
+                      Sí, vaciar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClear(false)}
+                      className="font-semibold text-earth cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClear(true)}
+                    className="text-xs font-semibold text-earth hover:text-terracotta-dark cursor-pointer"
+                  >
+                    Vaciar carrito
+                  </button>
+                )}
+              </div>
+
+              <div className="space-y-3">
+                {cart.map((item) => {
+                  const isUnavailable = item.disponible === false;
+                  return (
+                    <div
+                      key={item.productoId}
+                      className={`flex gap-3 p-3 rounded-2xl border ${
+                        isUnavailable
+                          ? 'bg-terracotta-soft/45 border-terracotta/35'
+                          : 'bg-white border-sand'
+                      }`}
+                    >
+                      <img
+                        src={item.imagenUrl || '/images/prod-cacao.jpg'}
+                        alt={item.nombre}
+                        onError={(e) => {
+                          e.currentTarget.src = '/images/prod-cacao.jpg';
+                        }}
+                        className={`w-18 h-18 rounded-xl object-cover shrink-0 bg-parchment ${
+                          isUnavailable ? 'grayscale opacity-70' : ''
+                        }`}
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-start justify-between gap-2">
+                          <h4 className="font-bold text-sm text-cacao leading-snug line-clamp-2">
+                            {item.nombre}
+                          </h4>
+                          <button
+                            type="button"
+                            onClick={() => removeFromCart(item.productoId)}
+                            className="text-earth hover:text-terracotta p-1 cursor-pointer"
+                            aria-label={`Eliminar ${item.nombre}`}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        {isUnavailable ? (
+                          <p className="text-xs font-bold text-terracotta-dark mt-1">
+                            {item.motivoNoDisponible || 'No disponible actualmente.'}
+                          </p>
+                        ) : (
+                          <>
+                            <p className="text-xs text-earth mt-0.5">
+                              {item.unidad} • ${Number(item.precio).toFixed(2)} c/u
+                            </p>
+                            <div className="mt-2.5 flex items-center justify-between">
+                              <div className="inline-flex items-center gap-2 bg-parchment rounded-xl p-1">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateCartQuantity(item.productoId, -1)
+                                  }
+                                  className="w-7 h-7 rounded-lg bg-white text-cacao flex items-center justify-center shadow-2xs cursor-pointer"
+                                  aria-label={`Restar uno de ${item.nombre}`}
+                                >
+                                  <Minus className="w-3.5 h-3.5" />
+                                </button>
+                                <span className="w-6 text-center text-sm font-bold">
+                                  {item.cantidad}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateCartQuantity(item.productoId, 1)
+                                  }
+                                  className="w-7 h-7 rounded-lg bg-white text-cacao flex items-center justify-center shadow-2xs cursor-pointer"
+                                  aria-label={`Sumar uno de ${item.nombre}`}
+                                >
+                                  <Plus className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+
+                              <span className="font-extrabold text-forest text-sm">
+                                ${(Number(item.precio) * item.cantidad).toFixed(2)}
+                              </span>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+            <form
+              id="order-confirm-form"
+              onSubmit={handleSubmit}
+              className="space-y-4"
+            >
+              {/* Resumen compacto visible antes de enviar */}
+              <div className="rounded-2xl bg-white border border-sand p-3.5 space-y-2">
+                <div className="flex items-center justify-between text-xs font-bold text-earth uppercase tracking-wide">
+                  <span>Resumen ({cartCount} uds.)</span>
+                  <button
+                    type="button"
+                    onClick={() => setStep('cart')}
+                    className="text-forest underline normal-case cursor-pointer"
+                  >
+                    Editar carrito
+                  </button>
+                </div>
+                <ul className="space-y-1 text-xs text-cacao max-h-28 overflow-y-auto pr-1">
+                  {cart.map((item) => (
+                    <li
+                      key={item.productoId}
+                      className="flex justify-between gap-2"
+                    >
+                      <span className="truncate">
+                        <strong>{item.cantidad}×</strong> {item.nombre}
+                      </span>
+                      <span className="font-bold text-forest shrink-0">
+                        ${(Number(item.precio) * item.cantidad).toFixed(2)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="rounded-2xl bg-honey-soft border border-honey/35 p-3.5 text-xs text-cacao leading-relaxed">
+                <strong>Importante:</strong>{' '}
+                {organization.notaEntregaPago ||
+                  `No se realiza ningún cobro en esta pantalla. Solo registramos tus datos para coordinar la entrega y el pago directamente con ${organization.nombre}.`}
+              </div>
+
+              {error && (
+                <div
+                  role="alert"
+                  className="rounded-xl bg-terracotta-soft border border-terracotta/30 px-3.5 py-2.5 text-xs font-semibold text-terracotta-dark"
+                >
                   {error}
                 </div>
               )}
@@ -305,10 +540,17 @@ export function CartDrawer({ open, onClose }) {
                 <input
                   type="text"
                   required
+                  minLength={2}
+                  maxLength={120}
+                  autoComplete="name"
                   value={form.clienteNombre}
-                  onChange={(e) =>
-                    setForm((prev) => ({ ...prev, clienteNombre: e.target.value }))
-                  }
+                  onChange={(e) => {
+                    if (error) setError('');
+                    setForm((prev) => ({
+                      ...prev,
+                      clienteNombre: e.target.value,
+                    }));
+                  }}
                   placeholder="Ej. María José Herrera"
                   className="w-full px-4 py-3 rounded-xl bg-white border border-sand text-sm text-cacao focus:outline-none focus:ring-2 focus:ring-forest/30 focus:border-forest"
                 />
@@ -321,10 +563,17 @@ export function CartDrawer({ open, onClose }) {
                 <input
                   type="tel"
                   required
+                  minLength={7}
+                  maxLength={30}
+                  autoComplete="tel"
                   value={form.clienteTelefono}
-                  onChange={(e) =>
-                    setForm((prev) => ({ ...prev, clienteTelefono: e.target.value }))
-                  }
+                  onChange={(e) => {
+                    if (error) setError('');
+                    setForm((prev) => ({
+                      ...prev,
+                      clienteTelefono: e.target.value,
+                    }));
+                  }}
                   placeholder="Ej. 099 123 4567"
                   className="w-full px-4 py-3 rounded-xl bg-white border border-sand text-sm text-cacao focus:outline-none focus:ring-2 focus:ring-forest/30 focus:border-forest"
                 />
@@ -332,7 +581,7 @@ export function CartDrawer({ open, onClose }) {
 
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wide text-earth mb-1.5">
-                  Modalidad preferida
+                  Modalidad preferida *
                 </label>
                 <div className="grid grid-cols-2 gap-2.5">
                   {['Retiro en finca', 'Entrega a coordinar'].map((mode) => (
@@ -356,15 +605,25 @@ export function CartDrawer({ open, onClose }) {
 
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wide text-earth mb-1.5">
-                  Dirección o nota adicional
+                  {form.modalidadEntrega === 'Entrega a coordinar'
+                    ? 'Dirección de referencia y horario sugerido'
+                    : 'Horario de retiro o nota adicional'}
                 </label>
                 <textarea
                   rows={3}
+                  maxLength={300}
                   value={form.direccionONota}
                   onChange={(e) =>
-                    setForm((prev) => ({ ...prev, direccionONota: e.target.value }))
+                    setForm((prev) => ({
+                      ...prev,
+                      direccionONota: e.target.value,
+                    }))
                   }
-                  placeholder="Horario sugerido, referencia de dirección o comentarios sobre tu pedido..."
+                  placeholder={
+                    form.modalidadEntrega === 'Entrega a coordinar'
+                      ? 'Ej. Sector Centro, junto al parque principal. Preferencia en la tarde...'
+                      : 'Ej. Paso el sábado cerca de las 10:00 AM...'
+                  }
                   className="w-full px-4 py-3 rounded-xl bg-white border border-sand text-sm text-cacao focus:outline-none focus:ring-2 focus:ring-forest/30 focus:border-forest resize-none"
                 />
               </div>
@@ -387,16 +646,22 @@ export function CartDrawer({ open, onClose }) {
             {step === 'cart' ? (
               <button
                 type="button"
-                onClick={() => setStep('form')}
-                className="w-full py-4 rounded-2xl bg-terracotta hover:bg-terracotta-dark text-white font-bold text-base shadow-md active:scale-[0.99] transition-all cursor-pointer"
+                disabled={availableItemsCount === 0 || hasUnavailable}
+                onClick={handleProceedToForm}
+                className="w-full py-4 rounded-2xl bg-terracotta hover:bg-terracotta-dark disabled:bg-sand disabled:text-earth text-white font-bold text-base shadow-md active:scale-[0.99] transition-all cursor-pointer"
               >
-                Continuar con mi pedido
+                {hasUnavailable
+                  ? 'Retira los productos no disponibles'
+                  : 'Continuar con mi pedido'}
               </button>
             ) : (
               <div className="flex gap-2.5">
                 <button
                   type="button"
-                  onClick={() => setStep('cart')}
+                  onClick={() => {
+                    setError('');
+                    setStep('cart');
+                  }}
                   className="px-4 py-3.5 rounded-2xl bg-parchment hover:bg-sand text-cacao font-bold text-sm cursor-pointer"
                 >
                   Volver

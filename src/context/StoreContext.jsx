@@ -16,6 +16,7 @@ import {
   createOrderDoc,
   createProductDoc,
   deleteCategoryDoc,
+  deleteOrderDoc,
   deleteProductDoc,
   reorderCategoriesBatch,
   saveOrganizationProfile,
@@ -72,6 +73,15 @@ function sortByOrder(list) {
   return [...list].sort((a, b) => (Number(a.orden) || 0) - (Number(b.orden) || 0));
 }
 
+function sortOrdersByNewest(list) {
+  return [...list].sort((a, b) => {
+    const aSec = a.creadoServerAt?.seconds ?? 0;
+    const bSec = b.creadoServerAt?.seconds ?? 0;
+    if (aSec !== bSec) return bSec - aSec;
+    return String(b.creadoEn || '').localeCompare(String(a.creadoEn || ''));
+  });
+}
+
 export function StoreProvider({ children }) {
   const storageMode = isFirebaseConfigured ? 'firebase' : 'demo';
 
@@ -96,9 +106,11 @@ export function StoreProvider({ children }) {
       : readStorage(STORAGE_KEYS.products, INITIAL_PRODUCTS)
   );
   const [orders, setOrders] = useState(() =>
-    isFirebaseConfigured
-      ? []
-      : readStorage(STORAGE_KEYS.orders, INITIAL_ORDERS)
+    sortOrdersByNewest(
+      isFirebaseConfigured
+        ? []
+        : readStorage(STORAGE_KEYS.orders, INITIAL_ORDERS)
+    )
   );
   const [cart, setCart] = useState(() => readStorage(STORAGE_KEYS.cart, []));
 
@@ -217,7 +229,7 @@ export function StoreProvider({ children }) {
 
     const unsubOrders = subscribeOrders(
       (items) => {
-        setOrders(items);
+        setOrders(sortOrdersByNewest(items));
       },
       (err) => {
         console.error('Error al leer pedidos en Firestore:', err);
@@ -275,15 +287,60 @@ export function StoreProvider({ children }) {
     } catch {}
   }, [adminUser]);
 
+  // Sincronización en vivo del carrito con los productos vigentes del catálogo
+  const syncedCart = useMemo(() => {
+    const productMap = new Map(products.map((p) => [p.id, p]));
+    const activeCatSet = new Set(
+      categories.filter((c) => c.activa).map((c) => c.id)
+    );
+    const hasCatalogLoaded = !dataLoading && products.length > 0;
+
+    return cart.map((item) => {
+      const liveProduct = productMap.get(item.productoId);
+      if (!liveProduct) {
+        return {
+          ...item,
+          disponible: !hasCatalogLoaded,
+          motivoNoDisponible: hasCatalogLoaded
+            ? 'Este producto ya no está en el catálogo.'
+            : '',
+        };
+      }
+      const categoryVisible =
+        categories.length === 0 || activeCatSet.has(liveProduct.categoriaId);
+      const isAvailable = Boolean(liveProduct.disponible) && categoryVisible;
+
+      return {
+        ...item,
+        nombre: liveProduct.nombre,
+        precio: Number(liveProduct.precio) || 0,
+        unidad: liveProduct.unidad,
+        imagenUrl: liveProduct.imagenUrl,
+        disponible: isAvailable,
+        motivoNoDisponible: !liveProduct.disponible
+          ? 'Marcado como agotado temporalmente.'
+          : !categoryVisible
+          ? 'Su categoría está oculta temporalmente.'
+          : '',
+      };
+    });
+  }, [cart, products, categories, dataLoading]);
+
+  const unavailableCartItems = useMemo(
+    () => syncedCart.filter((item) => item.disponible === false),
+    [syncedCart]
+  );
+
   // Carrito de compras
   const addToCart = (product, quantity = 1) => {
     if (!product?.disponible) return;
+    const safeQty = Math.max(1, Math.min(99, Math.round(Number(quantity) || 1)));
     setCart((prev) => {
       const existing = prev.find((item) => item.productoId === product.id);
       if (existing) {
         return prev.map((item) =>
           item.productoId === product.id
-            ? { ...item, cantidad: item.cantidad + quantity }
+            ? { ...item, cantidad: Math.min(99, item.cantidad + safeQty) }
             : item
         );
       }
@@ -292,10 +349,10 @@ export function StoreProvider({ children }) {
         {
           productoId: product.id,
           nombre: product.nombre,
-          precio: product.precio,
+          precio: Number(product.precio) || 0,
           unidad: product.unidad,
           imagenUrl: product.imagenUrl,
-          cantidad: quantity,
+          cantidad: safeQty,
         },
       ];
     });
@@ -306,7 +363,7 @@ export function StoreProvider({ children }) {
       prev
         .map((item) =>
           item.productoId === productoId
-            ? { ...item, cantidad: item.cantidad + delta }
+            ? { ...item, cantidad: Math.min(99, item.cantidad + delta) }
             : item
         )
         .filter((item) => item.cantidad > 0)
@@ -317,25 +374,70 @@ export function StoreProvider({ children }) {
     setCart((prev) => prev.filter((item) => item.productoId !== productoId));
   };
 
+  const removeUnavailableCartItems = () => {
+    const unavailableIds = new Set(
+      unavailableCartItems.map((item) => item.productoId)
+    );
+    if (unavailableIds.size === 0) return;
+    setCart((prev) =>
+      prev.filter((item) => !unavailableIds.has(item.productoId))
+    );
+  };
+
   const clearCart = () => setCart([]);
 
   const cartCount = useMemo(
-    () => cart.reduce((acc, item) => acc + item.cantidad, 0),
-    [cart]
+    () => syncedCart.reduce((acc, item) => acc + item.cantidad, 0),
+    [syncedCart]
   );
 
   const cartSubtotal = useMemo(
-    () => cart.reduce((acc, item) => acc + item.precio * item.cantidad, 0),
-    [cart]
+    () =>
+      syncedCart.reduce(
+        (acc, item) =>
+          acc + (item.disponible === false ? 0 : item.precio * item.cantidad),
+        0
+      ),
+    [syncedCart]
   );
 
-  // Pedidos
+  // Pedidos (REQ-04 — alineado a validPublicOrder en firestore.rules)
   const submitOrder = async ({
     clienteNombre,
     clienteTelefono,
     modalidadEntrega,
     direccionONota,
   }) => {
+    const cleanName = String(clienteNombre || '').trim();
+    const cleanPhone = String(clienteTelefono || '').trim();
+    const phoneDigits = cleanPhone.replace(/\D/g, '');
+    const validModes = ['Retiro en finca', 'Entrega a coordinar'];
+    const cleanMode = validModes.includes(modalidadEntrega)
+      ? modalidadEntrega
+      : 'Retiro en finca';
+
+    if (cleanName.length < 2 || cleanName.length > 120) {
+      throw new Error(
+        'Ingresa tu nombre completo (entre 2 y 120 caracteres).'
+      );
+    }
+    if (phoneDigits.length < 7 || cleanPhone.length > 30) {
+      throw new Error(
+        'Ingresa un número de teléfono o WhatsApp válido (mínimo 7 dígitos).'
+      );
+    }
+    if (unavailableCartItems.length > 0) {
+      throw new Error(
+        'Hay productos agotados en tu carrito. Retíralos antes de enviar tu pedido.'
+      );
+    }
+    if (syncedCart.length === 0) {
+      throw new Error('Tu carrito está vacío. Agrega al menos un producto.');
+    }
+    if (syncedCart.length > 50) {
+      throw new Error('El pedido supera el máximo de 50 ítems permitidos.');
+    }
+
     const now = new Date();
     const formattedDate = `${now.getFullYear()}-${String(
       now.getMonth() + 1
@@ -344,19 +446,27 @@ export function StoreProvider({ children }) {
     ).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
     const shortCode = String(Date.now()).slice(-4);
+    const itemsPayload = syncedCart.map((item) => ({
+      productoId: item.productoId,
+      nombre: item.nombre,
+      precio: Number(item.precio) || 0,
+      cantidad: item.cantidad,
+    }));
+    const computedSubtotal = Number(
+      itemsPayload
+        .reduce((acc, item) => acc + item.precio * item.cantidad, 0)
+        .toFixed(2)
+    );
+
     const basePayload = {
       codigoPedido: `FVB-${shortCode}`,
-      clienteNombre: clienteNombre.trim(),
-      clienteTelefono: clienteTelefono.trim(),
-      modalidadEntrega,
-      direccionONota: direccionONota.trim() || 'Sin observaciones adicionales.',
-      items: cart.map((item) => ({
-        productoId: item.productoId,
-        nombre: item.nombre,
-        precio: Number(item.precio) || 0,
-        cantidad: item.cantidad,
-      })),
-      subtotalReferencial: Number(cartSubtotal.toFixed(2)),
+      clienteNombre: cleanName,
+      clienteTelefono: cleanPhone,
+      modalidadEntrega: cleanMode,
+      direccionONota:
+        String(direccionONota || '').trim() || 'Sin observaciones adicionales.',
+      items: itemsPayload,
+      subtotalReferencial: computedSubtotal,
       estado: 'Nuevo',
       creadoEn: formattedDate,
     };
@@ -371,12 +481,14 @@ export function StoreProvider({ children }) {
       id: `ord-${Date.now()}`,
       ...basePayload,
     };
-    setOrders((prev) => [newOrder, ...prev]);
+    setOrders((prev) => sortOrdersByNewest([newOrder, ...prev]));
     clearCart();
     return newOrder;
   };
 
   const updateOrderStatus = async (orderId, estado) => {
+    const allowed = ['Nuevo', 'En revisión', 'Atendido'];
+    if (!allowed.includes(estado)) return;
     if (isFirebaseConfigured) {
       await updateOrderStatusDoc(orderId, estado);
       return;
@@ -384,6 +496,14 @@ export function StoreProvider({ children }) {
     setOrders((prev) =>
       prev.map((order) => (order.id === orderId ? { ...order, estado } : order))
     );
+  };
+
+  const deleteOrder = async (orderId) => {
+    if (isFirebaseConfigured) {
+      await deleteOrderDoc(orderId);
+      return;
+    }
+    setOrders((prev) => prev.filter((order) => order.id !== orderId));
   };
 
   // Productos (CRUD completo — Semana 3)
@@ -742,16 +862,19 @@ export function StoreProvider({ children }) {
     categories,
     products,
     orders,
-    cart,
+    cart: syncedCart,
+    unavailableCartItems,
     cartCount,
     cartSubtotal,
     isAdminAuthenticated,
     addToCart,
     updateCartQuantity,
     removeFromCart,
+    removeUnavailableCartItems,
     clearCart,
     submitOrder,
     updateOrderStatus,
+    deleteOrder,
     toggleProductAvailability,
     createProduct,
     updateProduct,

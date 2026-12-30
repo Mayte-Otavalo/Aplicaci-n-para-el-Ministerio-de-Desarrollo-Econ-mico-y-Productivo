@@ -18,7 +18,6 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  MessageCircle,
   Package,
   Pencil,
   Plus,
@@ -31,6 +30,7 @@ import {
 } from 'lucide-react';
 import { BrandMark } from '../components/BrandMark';
 import { AdminProductsPanel } from '../components/AdminProductsPanel';
+import { AdminOrdersPanel } from '../components/AdminOrdersPanel';
 import { useStore } from '../context/StoreContext';
 import { getPublicCatalogUrl } from '../services/config';
 import { uploadProductImage } from '../services/imageUploadService';
@@ -54,7 +54,6 @@ export function AdminDashboardPage() {
     categories,
     products,
     orders,
-    updateOrderStatus,
     createCategory,
     updateCategory,
     toggleCategoryActive,
@@ -325,14 +324,6 @@ export function AdminDashboardPage() {
     } finally {
       setBusyAction(false);
     }
-  };
-
-  const statusBadge = (estado) => {
-    if (estado === 'Nuevo')
-      return 'bg-terracotta-soft text-terracotta-dark border-terracotta/30';
-    if (estado === 'En revisión')
-      return 'bg-honey-soft text-cacao border-honey/40';
-    return 'bg-forest-soft text-forest border-forest/25';
   };
 
   return (
@@ -1300,113 +1291,9 @@ export function AdminDashboardPage() {
             <AdminProductsPanel onNotice={flashNotice} onError={flashError} />
           )}
 
-          {/* TAB: PEDIDOS */}
+          {/* TAB: PEDIDOS RECIBIDOS (SEMANA 4 — PASO 4.5) */}
           {activeTab === 'pedidos' && (
-            <div className="space-y-4">
-              {orders.length === 0 ? (
-                <div className="rounded-3xl bg-white border border-sand p-10 text-center space-y-2">
-                  <p className="font-display font-bold text-xl text-cacao">
-                    Todavía no hay pedidos registrados
-                  </p>
-                  <p className="text-sm text-earth">
-                    Cuando un comprador confirme su carrito en /catalogo, aparecerá aquí al instante.
-                  </p>
-                </div>
-              ) : (
-                orders.map((order) => (
-                  <div
-                    key={order.id}
-                    className="rounded-3xl bg-white border border-sand p-5 sm:p-6 space-y-4 shadow-2xs"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <div className="flex items-center gap-2.5">
-                          <span className="font-display font-bold text-xl text-forest">
-                            {order.codigoPedido}
-                          </span>
-                          <span
-                            className={`px-3 py-0.5 rounded-full text-xs font-bold border ${statusBadge(
-                              order.estado
-                            )}`}
-                          >
-                            {order.estado}
-                          </span>
-                        </div>
-                        <p className="text-xs text-earth mt-1">
-                          {order.creadoEn} • {order.modalidadEntrega}
-                        </p>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        <select
-                          value={order.estado}
-                          onChange={(e) =>
-                            updateOrderStatus(order.id, e.target.value)
-                          }
-                          className="px-3 py-2 rounded-xl bg-parchment border border-sand text-xs font-bold text-cacao cursor-pointer"
-                        >
-                          <option value="Nuevo">Nuevo</option>
-                          <option value="En revisión">En revisión</option>
-                          <option value="Atendido">Atendido</option>
-                        </select>
-
-                        <a
-                          href={`https://wa.me/${String(
-                            order.clienteTelefono || ''
-                          ).replace(/\D/g, '')}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-forest text-white text-xs font-bold hover:bg-forest-light"
-                        >
-                          <MessageCircle className="w-3.5 h-3.5" />
-                          WhatsApp
-                        </a>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-                      <div className="rounded-2xl bg-linen p-4 space-y-1">
-                        <p className="text-xs font-bold uppercase text-earth">
-                          Comprador
-                        </p>
-                        <p className="font-bold text-cacao">
-                          {order.clienteNombre}
-                        </p>
-                        <p className="text-earth">{order.clienteTelefono}</p>
-                        <p className="text-xs text-earth pt-1">
-                          {order.direccionONota}
-                        </p>
-                      </div>
-
-                      <div className="rounded-2xl bg-linen p-4 space-y-1.5">
-                        <p className="text-xs font-bold uppercase text-earth">
-                          Detalle
-                        </p>
-                        {(order.items || []).map((item) => (
-                          <div
-                            key={`${order.id}-${item.productoId}`}
-                            className="flex justify-between text-xs text-cacao"
-                          >
-                            <span>
-                              <strong>{item.cantidad}×</strong> {item.nombre}
-                            </span>
-                            <span className="font-bold">
-                              ${(item.precio * item.cantidad).toFixed(2)}
-                            </span>
-                          </div>
-                        ))}
-                        <div className="pt-2 border-t border-sand flex justify-between font-extrabold text-forest text-sm">
-                          <span>Total referencial</span>
-                          <span>
-                            ${Number(order.subtotalReferencial || 0).toFixed(2)}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
+            <AdminOrdersPanel onNotice={flashNotice} onError={flashError} />
           )}
 
           {/* TAB: CÓDIGO QR Y ENLACE (REQ-05) */}
