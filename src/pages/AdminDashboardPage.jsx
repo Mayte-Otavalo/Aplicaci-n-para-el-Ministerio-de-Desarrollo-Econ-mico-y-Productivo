@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { QRCodeCanvas } from 'qrcode.react';
 import {
   AlertCircle,
   ArrowDown,
@@ -9,9 +8,7 @@ import {
   Check,
   ClipboardList,
   Cloud,
-  Copy,
   Database,
-  Download,
   ExternalLink,
   FolderKanban,
   Image as ImageIcon,
@@ -31,8 +28,8 @@ import {
 import { BrandMark } from '../components/BrandMark';
 import { AdminProductsPanel } from '../components/AdminProductsPanel';
 import { AdminOrdersPanel } from '../components/AdminOrdersPanel';
+import { AdminQrPanel } from '../components/AdminQrPanel';
 import { useStore } from '../context/StoreContext';
-import { getPublicCatalogUrl } from '../services/config';
 import { uploadProductImage } from '../services/imageUploadService';
 
 const TABS = [
@@ -68,11 +65,9 @@ export function AdminDashboardPage() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('resumen');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [copiedUrl, setCopiedUrl] = useState(false);
   const [savedNotice, setSavedNotice] = useState('');
   const [errorNotice, setErrorNotice] = useState('');
   const [busyAction, setBusyAction] = useState(false);
-  const qrWrapperRef = useRef(null);
 
   const sortedCategories = useMemo(
     () =>
@@ -133,7 +128,6 @@ export function AdminDashboardPage() {
     setLogoPreviewFailed(false);
   }, [organization]);
 
-  const publicUrl = getPublicCatalogUrl();
   const newOrdersCount = orders.filter((o) => o.estado === 'Nuevo').length;
   const activeProductsCount = products.filter((p) => p.disponible).length;
   const activeCategoriesCount = sortedCategories.filter((c) => c.activa).length;
@@ -160,23 +154,6 @@ export function AdminDashboardPage() {
   const handleLogout = async () => {
     await logoutAdmin();
     navigate('/admin/login', { replace: true });
-  };
-
-  const handleCopyUrl = () => {
-    navigator.clipboard?.writeText(publicUrl);
-    setCopiedUrl(true);
-    setTimeout(() => setCopiedUrl(false), 2000);
-  };
-
-  const handleDownloadQrPng = () => {
-    const canvas = qrWrapperRef.current?.querySelector('canvas');
-    if (!canvas) return;
-    const pngUrl = canvas.toDataURL('image/png');
-    const link = document.createElement('a');
-    link.href = pngUrl;
-    link.download = 'QR_Finca_Villa_Bonita_Catalogo.png';
-    link.click();
-    flashNotice('Código QR descargado en PNG de alta resolución.');
   };
 
   const handleSeedFirestore = async () => {
@@ -657,6 +634,14 @@ export function AdminDashboardPage() {
                   >
                     <ClipboardList className="w-4 h-4" />
                     Ver Pedidos ({orders.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('qr')}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-honey-soft hover:bg-honey/25 border border-honey/40 text-cacao text-xs font-bold cursor-pointer"
+                  >
+                    <QrCode className="w-4 h-4 text-terracotta" />
+                    Descargar QR y Tarjeta
                   </button>
                 </div>
               </div>
@@ -1296,70 +1281,9 @@ export function AdminDashboardPage() {
             <AdminOrdersPanel onNotice={flashNotice} onError={flashError} />
           )}
 
-          {/* TAB: CÓDIGO QR Y ENLACE (REQ-05) */}
+          {/* TAB: CÓDIGO QR Y ENLACE (SEMANA 5 — PASO 5.1 y 5.2 — REQ-05) */}
           {activeTab === 'qr' && (
-            <div className="rounded-3xl bg-white border border-sand p-6 sm:p-8 grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
-              <div className="flex flex-col items-center justify-center p-6 rounded-3xl bg-linen border border-sand">
-                <div
-                  ref={qrWrapperRef}
-                  className="p-4 bg-white rounded-2xl shadow-sm border border-sand"
-                >
-                  <QRCodeCanvas
-                    value={publicUrl}
-                    size={220}
-                    level="H"
-                    fgColor="#1E4635"
-                    bgColor="#FFFFFF"
-                    includeMargin
-                  />
-                </div>
-                <p className="text-xs font-bold text-forest mt-4">
-                  QR Permanente • Generación local $0 USD
-                </p>
-              </div>
-
-              <div className="space-y-4">
-                <h2 className="font-display font-bold text-2xl text-cacao">
-                  Enlace Público y Código QR (REQ-05)
-                </h2>
-                <p className="text-sm text-earth leading-relaxed">
-                  Comparte este enlace o descarga el código QR para enviarlo por WhatsApp, redes sociales o imprimirlo. Tus clientes accederán directo al catálogo sin instalar ninguna app.
-                </p>
-
-                <div className="p-3 rounded-xl bg-linen border border-sand font-mono text-xs text-cacao break-all">
-                  {publicUrl}
-                </div>
-
-                <div className="flex flex-wrap gap-3">
-                  <button
-                    type="button"
-                    onClick={handleCopyUrl}
-                    className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-parchment hover:bg-sand text-cacao text-sm font-bold cursor-pointer"
-                  >
-                    {copiedUrl ? (
-                      <>
-                        <Check className="w-4 h-4 text-forest" />
-                        Enlace copiado
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-4 h-4" />
-                        Copiar enlace
-                      </>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleDownloadQrPng}
-                    className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-terracotta hover:bg-terracotta-dark text-white text-sm font-bold shadow-sm cursor-pointer"
-                  >
-                    <Download className="w-4 h-4" />
-                    Descargar QR (PNG)
-                  </button>
-                </div>
-              </div>
-            </div>
+            <AdminQrPanel onNotice={flashNotice} onError={flashError} />
           )}
         </main>
       </div>

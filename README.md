@@ -14,7 +14,13 @@ Aplicación web responsive (*mobile-first*) de catálogo digital estilo autoserv
 | **Pagos dentro de la app** | **No incluidos** (exclusión explícita en la Fase 1) |
 | **Modalidad y dedicación** | 100% online / remota — 4 horas diarias en horario laboral, reuniones semanales |
 | **Hitos clave** | Validación de horas al **31 de enero** • Cierre aproximado al **28 de febrero de 2027** |
-| **Estado actual** | Avance Semana 4 — Catálogo público estilo autoservicio, carrito persistente sin pagos y módulo Pedidos Recibidos en tiempo real |
+| **Estado actual** | Avance Semana 5 (Hito MVP 100%) — Código QR descargable (PNG/SVG), tarjetas Canvas para WhatsApp/Mostrador, matriz de pruebas QA y consolidado al 31 de enero |
+
+## Avance Semana 5 (Completado — Hito MVP)
+
+- **Módulo Código QR y Enlace Compartible (`src/components/AdminQrPanel.jsx`, REQ-05):** generación permanente ($0 USD, corrección Nivel H) con copia rápida de enlace, difusión directa por WhatsApp, alerta preventiva en `localhost` y descargas sin marcas de agua en **PNG de alta resolución (`1024×1024 px`)** y **SVG vectorial**.
+- **Tarjetas visuales con HTML5 Canvas (`src/utils/qrCardGenerator.js`):** vista previa en vivo y descarga PNG en 1 clic en dos formatos — **Tarjeta WhatsApp (1080×1350 px)** y **Cartel Mostrador (1200×1200 px)** — con marca institucional, contacto, horario y QR integrado.
+- **Matriz de pruebas funcionales y expediente MVP:** [`docs/matriz-pruebas-mvp-semana-5.md`](docs/matriz-pruebas-mvp-semana-5.md) y [`docs/guia-semana-5-qr-y-cierre-mvp.md`](docs/guia-semana-5-qr-y-cierre-mvp.md) (cumplimiento `REQ-01` a `REQ-06` y resumen de 96 horas del Bloque A para *Jóvenes en Acción*).
 
 ## Avance Semana 4 (Completado)
 
@@ -77,7 +83,9 @@ Luego abre la URL local que muestre Vite (por ejemplo `http://localhost:5173/cat
 │   ├── costos-e-infraestructura.md                      # Análisis de costos y arquitectura gratuita ($0)
 │   ├── guia-semana-2-firebase.md                        # Guía paso a paso de Firebase Auth + Firestore ($0)
 │   ├── guia-semana-3-cloudinary.md                      # Guía paso a paso de Cloudinary Free + compresión < 200 KB
-│   └── guia-semana-4-flujo-pedidos.md                   # Guía de flujo comprador → administrador (Semana 4)
+│   ├── guia-semana-4-flujo-pedidos.md                   # Guía de flujo comprador → administrador (Semana 4)
+│   ├── guia-semana-5-qr-y-cierre-mvp.md                 # Consolidado Hito MVP Semana 5 y expediente 96 h
+│   └── matriz-pruebas-mvp-semana-5.md                   # Matriz de pruebas funcionales extremo a extremo (QA)
 ├── firestore.rules                                      # Reglas de seguridad de Cloud Firestore (Paso 2.2)
 ├── firestore.indexes.json                               # Índices de Cloud Firestore
 ├── Hoja_de_Ruta_Proyecto_Gratuita_Finca_Villa_Bonita.docx

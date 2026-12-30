@@ -97,3 +97,17 @@ export function buildAdminOrderWhatsAppUrl(order, organization) {
 
   return `https://wa.me/${phone}?text=${encodeURIComponent(lines)}`;
 }
+
+/**
+ * Enlace genérico de WhatsApp para difundir el catálogo público con clientes y grupos
+ */
+export function buildShareCatalogWhatsAppUrl(catalogUrl, organization) {
+  const orgName = organization?.nombre || 'Finca Villa Bonita';
+  const lines = [
+    `Hola! Te compartimos el catálogo digital artesanal de *${orgName}*.`,
+    'Explora nuestros productos, conoce su historia de origen y envía tu pedido directo desde tu celular (sin instalar apps y sin pagos en línea):',
+    catalogUrl,
+  ].join('\n\n');
+
+  return `https://wa.me/?text=${encodeURIComponent(lines)}`;
+}
