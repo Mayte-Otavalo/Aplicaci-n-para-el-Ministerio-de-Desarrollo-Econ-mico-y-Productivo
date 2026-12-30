@@ -235,6 +235,16 @@ export async function deleteOrderDoc(orderId) {
   await deleteDoc(doc(firestore, COLLECTIONS.ORDERS, orderId));
 }
 
+export async function deleteOrdersBatch(orderIds) {
+  if (!Array.isArray(orderIds) || orderIds.length === 0) return;
+  const firestore = requireDb();
+  const batch = writeBatch(firestore);
+  orderIds.forEach((id) => {
+    batch.delete(doc(firestore, COLLECTIONS.ORDERS, id));
+  });
+  await batch.commit();
+}
+
 export async function seedInitialFirestoreData({
   organization,
   categories,

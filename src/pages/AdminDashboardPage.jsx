@@ -11,6 +11,7 @@ import {
   Database,
   ExternalLink,
   FolderKanban,
+  HardDriveDownload,
   Image as ImageIcon,
   LayoutDashboard,
   LogOut,
@@ -45,6 +46,11 @@ const AdminQrPanel = lazy(() =>
     default: m.AdminQrPanel,
   }))
 );
+const AdminBackupPanel = lazy(() =>
+  import('../components/AdminBackupPanel').then((m) => ({
+    default: m.AdminBackupPanel,
+  }))
+);
 
 function TabLoadingSkeleton() {
   return (
@@ -67,6 +73,7 @@ const TABS = [
   { id: 'productos', label: 'Productos', icon: Package },
   { id: 'pedidos', label: 'Pedidos Recibidos', icon: ClipboardList },
   { id: 'qr', label: 'Código QR y URL', icon: QrCode },
+  { id: 'respaldo', label: 'Respaldo y Seguridad', icon: HardDriveDownload },
 ];
 
 export function AdminDashboardPage() {
@@ -673,6 +680,14 @@ export function AdminDashboardPage() {
                   >
                     <QrCode className="w-4 h-4 text-terracotta" />
                     Descargar QR y Tarjeta
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('respaldo')}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-parchment hover:bg-sand text-cacao text-xs font-bold cursor-pointer"
+                  >
+                    <HardDriveDownload className="w-4 h-4 text-forest" />
+                    Exportar respaldo CSV / JSON
                   </button>
                 </div>
 
@@ -1365,6 +1380,13 @@ export function AdminDashboardPage() {
           {activeTab === 'qr' && (
             <Suspense fallback={<TabLoadingSkeleton />}>
               <AdminQrPanel onNotice={flashNotice} onError={flashError} />
+            </Suspense>
+          )}
+
+          {/* TAB: RESPALDO CSV/JSON, AUDITORÍA $0 Y LIMPIEZA PILOTO (SEMANAS 7–8) */}
+          {activeTab === 'respaldo' && (
+            <Suspense fallback={<TabLoadingSkeleton />}>
+              <AdminBackupPanel onNotice={flashNotice} onError={flashError} />
             </Suspense>
           )}
         </main>

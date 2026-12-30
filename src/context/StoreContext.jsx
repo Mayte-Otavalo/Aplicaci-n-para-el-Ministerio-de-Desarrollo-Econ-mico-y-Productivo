@@ -19,6 +19,7 @@ import {
   createProductDoc,
   deleteCategoryDoc,
   deleteOrderDoc,
+  deleteOrdersBatch,
   deleteProductDoc,
   reorderCategoriesBatch,
   saveOrganizationProfile,
@@ -563,6 +564,22 @@ export function StoreProvider({ children }) {
     setOrders((prev) => prev.filter((order) => order.id !== orderId));
   };
 
+  const clearPilotOrders = async (onlyAttended = false) => {
+    const targets = onlyAttended
+      ? orders.filter((o) => o.estado === 'Atendido')
+      : orders;
+    if (targets.length === 0) return 0;
+
+    const targetIds = targets.map((o) => o.id);
+    if (isFirebaseConfigured) {
+      await deleteOrdersBatch(targetIds);
+    } else {
+      const idSet = new Set(targetIds);
+      setOrders((prev) => prev.filter((o) => !idSet.has(o.id)));
+    }
+    return targetIds.length;
+  };
+
   // Productos (CRUD completo — Semana 3)
   const toggleProductAvailability = async (productId) => {
     const current = products.find((p) => p.id === productId);
@@ -934,6 +951,7 @@ export function StoreProvider({ children }) {
     submitOrder,
     updateOrderStatus,
     deleteOrder,
+    clearPilotOrders,
     toggleProductAvailability,
     createProduct,
     updateProduct,

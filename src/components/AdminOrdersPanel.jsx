@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ClipboardCopy,
   Clock,
+  Download,
   Filter,
   MapPin,
   MessageCircle,
@@ -20,6 +21,7 @@ import {
   buildAdminOrderWhatsAppUrl,
   formatOrderSummaryText,
 } from '../utils/whatsapp';
+import { exportOrdersCsv } from '../utils/backupExport';
 
 const STATUS_OPTIONS = ['Nuevo', 'En revisión', 'Atendido'];
 
@@ -284,19 +286,36 @@ export function AdminOrdersPanel({ onNotice, onError }) {
             })}
           </div>
 
-          {hasActiveFilters && (
+          <div className="flex items-center gap-2">
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setFilterStatus('all');
+                  setFilterMode('all');
+                }}
+                className="text-xs font-bold text-terracotta-dark underline cursor-pointer"
+              >
+                Limpiar filtros
+              </button>
+            )}
             <button
               type="button"
+              disabled={orders.length === 0}
               onClick={() => {
-                setSearchQuery('');
-                setFilterStatus('all');
-                setFilterMode('all');
+                const file = exportOrdersCsv(
+                  filteredOrders.length > 0 ? filteredOrders : orders,
+                  organization?.nombre
+                );
+                onNotice?.(`Pedidos exportados a Excel/CSV (${file}).`);
               }}
-              className="text-xs font-bold text-terracotta-dark underline cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-linen hover:bg-parchment border border-sand disabled:opacity-45 text-xs font-bold text-forest cursor-pointer"
             >
-              Limpiar filtros
+              <Download className="w-3.5 h-3.5" />
+              Exportar CSV
             </button>
-          )}
+          </div>
         </div>
       </div>
 

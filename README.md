@@ -14,7 +14,13 @@ Aplicación web responsive (*mobile-first*) de catálogo digital estilo autoserv
 | **Pagos dentro de la app** | **No incluidos** (exclusión explícita en la Fase 1) |
 | **Modalidad y dedicación** | 100% online / remota — 4 horas diarias en horario laboral, reuniones semanales |
 | **Hitos clave** | Validación de horas al **31 de enero** • Cierre aproximado al **28 de febrero de 2027** |
-| **Estado actual** | Avance Semana 6 (Bloque B — v1.0-RC) — Optimización móvil 3G/4G (*code-splitting* y caché ligera), pulido UX sin pagos/offline y alertas opcionales EmailJS ($0) |
+| **Estado actual** | Avance Semanas 7–8 (Listo para Traspaso Institucional — Semana 9) — Respaldos CSV/JSON para Excel, limpieza post-piloto, auditoría de seguridad/cuotas $0 y Guía Rápida de Administradores |
+
+## Avance Semanas 7 y 8 (Completado — Piloto, Seguridad, Respaldo y Manual)
+
+- **Exportación de respaldos en 1 clic (`src/utils/backupExport.js`, `src/components/AdminBackupPanel.jsx`):** descarga gratuita ($0 USD, JavaScript nativo) de **Productos (CSV con BOM UTF-8 para Excel)**, **Pedidos (CSV para Excel)** y **Respaldo Integral (JSON)**, más acceso rápido **Exportar CSV** directo en la bandeja de pedidos.
+- **Limpieza post-piloto y auditoría $0 USD (`src/components/AdminBackupPanel.jsx`, `src/services/firestoreService.js`):** herramienta segura con confirmación para limpiar pedidos de prueba tras el piloto (Paso 7.5) y panel visual de auditoría de cuotas gratuitas (Firebase Spark, Cloudinary Free, QR local y EmailJS Free).
+- **Guía Rápida para Administradores y protocolo piloto:** [`docs/guia-rapida-administradores.md`](docs/guia-rapida-administradores.md) y [`docs/guia-semanas-7-8-piloto-seguridad-y-respaldo.md`](docs/guia-semanas-7-8-piloto-seguridad-y-respaldo.md).
 
 ## Avance Semana 6 (Completado — Versión Candidata v1.0-RC)
 
@@ -93,6 +99,8 @@ Luego abre la URL local que muestre Vite (por ejemplo `http://localhost:5173/cat
 │   ├── guia-semana-4-flujo-pedidos.md                   # Guía de flujo comprador → administrador (Semana 4)
 │   ├── guia-semana-5-qr-y-cierre-mvp.md                 # Consolidado Hito MVP Semana 5 y expediente 96 h
 │   ├── guia-semana-6-rendimiento-y-alertas.md           # Optimización móvil 3G/4G, UX y configuración EmailJS ($0)
+│   ├── guia-semanas-7-8-piloto-seguridad-y-respaldo.md  # Guion de piloto real, auditoría $0 y limpieza post-piloto
+│   ├── guia-rapida-administradores.md                   # Manual paso a paso para personal no técnico (Paso 8.4)
 │   └── matriz-pruebas-mvp-semana-5.md                   # Matriz de pruebas funcionales extremo a extremo (QA)
 ├── firestore.rules                                      # Reglas de seguridad de Cloud Firestore (Paso 2.2)
 ├── firestore.indexes.json                               # Índices de Cloud Firestore
